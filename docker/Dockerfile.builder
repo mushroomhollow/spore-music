@@ -39,6 +39,12 @@ RUN apt-get update \
 ARG CMDLINE_TOOLS_BUILD=11076708
 ARG ANDROID_PLATFORM=android-35
 ARG ANDROID_BUILD_TOOLS=35.0.0
+# The Android Gradle Plugin asks for a *second* build-tools version: its lint tooling
+# pins 34.0.0 independently of the compile SDK, and :app:lintVitalReportRelease — part
+# of assembleRelease — fails to resolve without it. The SDK here is root-owned on
+# purpose (Gradle must not mutate the image mid-build), so the component has to be
+# installed now rather than fetched on demand. ~60 MB.
+ARG ANDROID_LINT_BUILD_TOOLS=34.0.0
 
 ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_SDK_ROOT=/opt/android-sdk \
@@ -56,7 +62,8 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
 # PUID later, so the tree is left readable by everyone.
 RUN yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null \
  && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-      "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" > /dev/null \
+      "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+      "build-tools;${ANDROID_BUILD_TOOLS}" "build-tools;${ANDROID_LINT_BUILD_TOOLS}" > /dev/null \
  && chmod -R a+rX "$ANDROID_HOME"
 
 ENV PATH="${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH}"

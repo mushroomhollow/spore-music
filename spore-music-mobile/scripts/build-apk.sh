@@ -12,7 +12,8 @@
 #   build-apk.sh --init-keystore    create the signing key (once)
 #   build-apk.sh build              build, sign, verify, place
 #
-# Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore · 5 wrapper cannot run
+# Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore
+#                      5 wrapper cannot run · 6 release lint cannot configure
 #              build:   0 ok    · 1 failed          · 4 signing-key problem
 #
 # The APK is always written as spore-music-v<version>.apk, where the version is
@@ -50,6 +51,11 @@ DEFAULT_ALIAS="spore-music"
 COMPILE_SDK="$(sed -n 's/.*compileSdk[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$BUILD_GRADLE" 2>/dev/null | head -n1)"
 COMPILE_SDK="${COMPILE_SDK:-35}"
 AGP_BUILD_TOOLS="35.0.0"
+# The release build runs lint, and AGP's lint pins its own build-tools version —
+# 34.0.0 in AGP 8.7.3 — independently of the compile SDK. One build therefore needs two
+# components, and the SDK directory is root-owned, so a missing one cannot be fetched on
+# demand: it fails at configuration with "The SDK directory is not writable".
+LINT_BUILD_TOOLS="34.0.0"
 
 # ─── Output helpers ──────────────────────────────────────────────────────────
 say()  { printf '%s\n' "$*"; }
@@ -364,6 +370,28 @@ run_check() {
   esac
   if [ "$wrapper_code" != 0 ] && [ "$exit_code" != 2 ]; then ready=0; exit_code=5; fi
 
+  # Lint's build-tools, then the proof: configure the release task graph. The component
+  # check is fast and names what is missing; the configuration probe is what actually
+  # catches "the inventory looked fine but the build cannot resolve". Same lesson as the
+  # wrapper: a check that only reads an inventory cannot say a build will run.
+  local lint_dir="${ANDROID_SDK:-}/build-tools/${LINT_BUILD_TOOLS}"
+  local lint_tools_state="missing (build-tools;${LINT_BUILD_TOOLS})"
+  if [ -n "${ANDROID_SDK:-}" ] && [ -d "$lint_dir" ]; then
+    lint_tools_state="ok (build-tools;${LINT_BUILD_TOOLS})"
+  fi
+  local lint_probe="not run"
+  if [ "$exit_code" = 0 ] || [ "$exit_code" = 5 ]; then
+    local lint_runner=(./gradlew :app:lintVitalRelease --dry-run -q)
+    command -v timeout >/dev/null 2>&1 && lint_runner=(timeout 300 ./gradlew :app:lintVitalRelease --dry-run -q)
+    if ( cd "$MOBILE_DIR" && "${lint_runner[@]}" >/dev/null 2>&1 ); then
+      lint_probe="ok"
+    else
+      lint_probe="FAILED"
+      ready=0
+      exit_code=6
+    fi
+  fi
+
   if [ "$JSON" = 1 ]; then
     printf '{\n'
     printf '  "ready": %s,\n' "$([ "$exit_code" = 0 ] && echo true || echo false)"
@@ -376,6 +404,8 @@ run_check() {
     printf '  "sdk": %s,\n' "$([ -n "$ANDROID_SDK" ] && printf '"%s"' "$ANDROID_SDK" || echo null)"
     printf '  "buildTools": %s,\n' "$([ -n "$BUILD_TOOLS" ] && printf '"%s"' "$BUILD_TOOLS" || echo null)"
     printf '  "platform": %s,\n' "$([ -n "$PLATFORM_DIR" ] && printf '"%s"' "$PLATFORM_DIR" || echo null)"
+    printf '  "lintBuildTools": %s,\n' "$([ "${lint_tools_state#ok}" != "$lint_tools_state" ] && echo '"ok"' || echo '"missing"')"
+    printf '  "lintConfigure": "%s",\n' "$lint_probe"
     printf '  "gradleWrapper": %s,\n' "$([ "$wrapper_code" = 0 ] && echo '"ok"' || { [ "$wrapper_code" = 1 ] && echo '"missing"' || echo '"failed"'; })"
     printf '  "apksigner": %s,\n' "$([ -n "$APKSIGNER" ] && printf '"%s"' "$APKSIGNER" || echo null)"
     printf '  "keystore": {"path": "%s", "present": %s, "alias": "%s", "sha256": %s},\n' \
@@ -393,6 +423,8 @@ run_check() {
   say "  android sdk        ${ANDROID_SDK:-MISSING}"
   say "  build-tools        ${BUILD_TOOLS:-MISSING}"
   say "  platform           ${PLATFORM_DIR:-MISSING (platforms/android-$COMPILE_SDK is what the project compiles against)}"
+  say "  lint build-tools   ${lint_tools_state}"
+  say "  lint configure     ${lint_probe}"
   say "  gradle wrapper     ${wrapper_msg}"
   say "  apksigner          ${APKSIGNER:-MISSING}"
   say "  keystore           ${KEYSTORE}"
@@ -412,6 +444,18 @@ run_check() {
     say "  Or install nothing at all and build in the container:"
     say "    cd docker && docker compose --profile build build builder"
     say "    docker compose --profile build run --rm builder build"
+  elif [ "$exit_code" = 6 ]; then
+    say ""
+    say "  The release build cannot configure: ${lint_probe} on :app:lintVitalRelease"
+    say ""
+    say "  assembleRelease runs lint, and lint needs build-tools;${LINT_BUILD_TOOLS} — a"
+    say "  second component beside the one the compile SDK uses (${AGP_BUILD_TOOLS}). The"
+    say "  builder image installs both; a host SDK may have only one:"
+    say ""
+    say "    sdkmanager \"build-tools;${LINT_BUILD_TOOLS}\""
+    say ""
+    say "  Or install nothing and use the container:"
+    say "    cd docker && docker compose --profile build build builder"
   elif [ "$exit_code" = 5 ]; then
     say ""
     say "  The build cannot start: ${wrapper_msg}"
