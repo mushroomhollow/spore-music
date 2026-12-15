@@ -118,18 +118,24 @@ docker compose --profile build run --rm -T builder --check
 
 # 3. once — create this deployment's signing key (skip if it already has one)
 read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo
+export STORE_PASSWORD
 docker compose --profile build run --rm -T builder --init-keystore
 unset STORE_PASSWORD
 
 # 4. every release — build, sign, verify, publish
 read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+export STORE_PASSWORD
 docker compose --profile build run --rm -T builder build
 unset STORE_PASSWORD
 ```
 
 `read -rsp` asks once, on the host, without echoing what you type and without
-putting it in your shell history; `unset` takes it back out of the environment
-when the command returns.
+putting it in your shell history. `export` is part of the sequence, not
+decoration: compose substitutes `${STORE_PASSWORD:-}` from the environment of
+the `docker compose` process, so a value set by `read` alone never reaches it —
+the container gets an empty string and `build` stops with the same message that
+told you to type it. `unset` takes it back out of the environment when the
+command returns.
 
 **What you see.** Docker prints a couple of lines as it creates the container,
 then the script prints a banner before each piece of work — the banner is

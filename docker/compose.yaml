@@ -111,8 +111,10 @@ services:
   #
   #   docker compose --profile build run --rm -T builder --check
   #   read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo
+  #   export STORE_PASSWORD
   #   docker compose --profile build run --rm -T builder --init-keystore   # once
   #   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+  #   export STORE_PASSWORD
   #   docker compose --profile build run --rm -T builder build
   #   unset STORE_PASSWORD
   #
