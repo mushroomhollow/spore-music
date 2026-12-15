@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.0.57] — 2026-12-15
+
+### Fixed
+
+- **The Android `versionCode` moves with the version, as every release does.**
+  0.0.56 bumped `VERSION` but left `versionCode` at 58, so the APK rebuild that
+  release asks for would have been refused by `build-apk.sh` (it refuses a
+  `versionCode` that is not greater than the newest APK already published, and
+  Android would answer such an install with "App not installed"). `versionCode`
+  is now 59. No server file differs between 0.0.56 and 0.0.57.
+
+### Notes
+
+- Take **0.0.57** rather than 0.0.56 for any install that builds its own APK.
+  Both tags exist and 0.0.56 is otherwise identical; this is the corrective
+  bump, not a second feature.
+
 ## [0.0.56] — 2026-12-15
 
 ### Added

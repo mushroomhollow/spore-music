@@ -18,7 +18,7 @@ android {
         applicationId = "dev.mushroomhollow.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
+        versionCode = 59
         // VERSION at the repository root is the one version number: the APK's
         // name, what the app reports and what its server reports all follow it.
         //
