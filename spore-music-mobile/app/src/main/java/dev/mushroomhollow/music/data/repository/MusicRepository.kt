@@ -35,28 +35,14 @@ class MusicRepository(
     /**
      * A random sample of tracks from across the ENTIRE library.
      *
-     * /api/tracks is server-paginated (title ASC, max 500/page), so we draw
-     * from random offsets rather than fetching everything: page 0 gives the
-     * total count, then [count] tracks are pulled via ceil-divided random
-     * offsets (server clamps offset past the end to an empty page, which we
-     * simply skip). Each call returns a different sample — callers get a
-     * fresh shuffle every time without any server-side randomness.
+     * The server orders it: one request with shuffle=1 returns [count] rows sorted
+     * by random(), so every track has the same chance of being in the queue. Drawing
+     * offsets against the title-ordered list instead — what this used to do — returns
+     * alphabetical neighbours, which plays as a run of titles from one letter rather
+     * than as a shuffle.
      */
     suspend fun fetchRandomTracks(count: Int = 50): List<Track> {
-        val first = api.getTracks(limit = 1, offset = 0)
-        val total = first.total
-        if (total == 0) return emptyList()
-
-        val tracks = mutableListOf<Track>()
-        var attempts = 0
-        while (tracks.size < count && attempts < count * 3) {
-            val maxOffset = (total - 1).coerceAtLeast(0)
-            val page = api.getTracks(limit = 25, offset = (0..maxOffset).random())
-            tracks += page.tracks
-            attempts++
-            if (page.tracks.isEmpty()) break   // offset clamped past end
-        }
-        return tracks.distinctBy { it.id }.shuffled()
+        return api.getTracks(limit = count, shuffle = true).tracks
     }
 
     suspend fun getArtistTracks(artistId: String): List<Track> {

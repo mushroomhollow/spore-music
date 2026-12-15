@@ -168,12 +168,19 @@ class SporeMusicApi {
 
     // ── Tracks ─────────────────────────────────────────────────
 
-    suspend fun getTracks(albumId: String? = null, artistId: String? = null, limit: Int = 999, offset: Int? = null): TrackListResponse {
+    suspend fun getTracks(
+        albumId: String? = null,
+        artistId: String? = null,
+        limit: Int = 999,
+        offset: Int? = null,
+        shuffle: Boolean = false
+    ): TrackListResponse {
         return client.get("/api/tracks") {
             albumId?.let { parameter("album_id", it) }
             artistId?.let { parameter("artist_id", it) }
             parameter("limit", limit)
             offset?.let { parameter("offset", it) }
+            if (shuffle) parameter("shuffle", 1)
         }.body()
     }
 

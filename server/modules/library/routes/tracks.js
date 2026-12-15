@@ -15,13 +15,20 @@ const { deleteFileSafely } = require('../streamTracker');
 // ─── GET /api/tracks ──────────────────────────────────────────
 // Paginated list of tracks for the authenticated user.
 // Query params: limit (default 50), offset (default 0),
-//               album_id (optional UUID), artist_id (optional UUID).
-// Order: title ASC.
+//               album_id (optional UUID), artist_id (optional UUID),
+//               shuffle (optional: 1/true — a random sample instead of a page).
+// Order: title ASC, or random() when shuffle is asked for.
 router.get('/', requireSession, async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 500);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const { album_id, artist_id } = req.query;
+    // A shuffle is a random sample of the whole library, not a page of it. Drawing
+    // page offsets against the title-ordered list hands back alphabetical
+    // neighbours, so the queue plays as one letter's worth of titles at a time —
+    // which is what a shuffle must not sound like. Sorting by random() costs one
+    // full sort of the track table per shuffle, only when the parameter is sent.
+    const shuffle = ['1', 'true', 'yes'].includes(String(req.query.shuffle || '').toLowerCase());
 
     const conditions = [];
     const params = [];
@@ -56,7 +63,7 @@ router.get('/', requireSession, async (req, res) => {
        LEFT JOIN artists ar ON ar.id = t.artist_id
        LEFT JOIN albums al ON al.id = t.album_id
        ${whereClause}
-       ORDER BY t.title ASC
+       ORDER BY ${shuffle ? 'random()' : 't.title ASC'}
        LIMIT $${paramIndex++} OFFSET $${paramIndex++}`,
       [...params, limit, offset]
     );
