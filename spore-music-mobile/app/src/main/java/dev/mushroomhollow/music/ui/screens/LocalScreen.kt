@@ -36,6 +36,9 @@ import dev.mushroomhollow.music.download.PlayHistoryEntity
 import dev.mushroomhollow.music.player.MusicPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import dev.mushroomhollow.music.ui.components.PlayGlyphButton
+import dev.mushroomhollow.music.ui.components.ShuffleGlyphButton
+import dev.mushroomhollow.music.ui.components.SortMenu
 import java.io.File
 
 private enum class LocalTab(val label: String) {
@@ -53,26 +56,6 @@ private val LOCAL_SORTS = listOf(
     "played" to "Most played",
     "random" to "Random"
 )
-
-/** A small menu that names the current choice. Mirrors the one on the Music tab. */
-@Composable
-private fun MenuChipLocal(label: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            onClick = { open = true },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            modifier = Modifier.height(32.dp)
-        ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (value, text) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
-            }
-        }
-    }
-}
 
 private data class LocalNav(
     val artist: OfflineDownloader.LocalArtist? = null,
@@ -639,26 +622,20 @@ private fun MusicContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MenuChipLocal(
+                    SortMenu(
                         label = LOCAL_SORTS.firstOrNull { it.first == sortKey }?.second ?: "Name",
                         options = LOCAL_SORTS,
                         onSelect = { sortKey = it }
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    FilledTonalButton(
+                    PlayGlyphButton(
                         onClick = { playAllDownloads(false) },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Play all downloads in this order")
-                    }
-                    OutlinedButton(
+                        contentDescription = "Play all downloads in this order"
+                    )
+                    ShuffleGlyphButton(
                         onClick = { playAllDownloads(true) },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Icon(Icons.Default.Shuffle, contentDescription = "Shuffle all downloads")
-                    }
+                        contentDescription = "Shuffle all downloads"
+                    )
                 }
             }
         }
@@ -716,7 +693,7 @@ private fun MusicContent(
                     Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                 }
                 // Local files: the one shuffle the device does itself (see AGENTS.md).
-                OutlinedButton(onClick = {
+                ShuffleGlyphButton(onClick = {
                     val all = currentArtist.albums.flatMap { a -> a.tracks.map { t -> a to t } }.shuffled()
                     if (all.isNotEmpty()) {
                         player.play(all.map { it.second.file.toURI().toString() }, 0, all.map { it.second.trackId }, "local")
@@ -724,9 +701,7 @@ private fun MusicContent(
                         player.currentTrackArtist = currentArtist.name
                         scope.launch { downloader.recordPlay(all.first().second, currentArtist.name, all.first().first.name) }
                     }
-                }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this artist's downloads")
-                }
+                }, contentDescription = "Shuffle this artist's downloads")
                 }
             }
             items(currentArtist.albums, key = { it.name }) { album ->
@@ -758,7 +733,7 @@ private fun MusicContent(
                 }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                 }
-                OutlinedButton(onClick = {
+                ShuffleGlyphButton(onClick = {
                     val shuffled = currentAlbum.tracks.shuffled()
                     if (shuffled.isNotEmpty()) {
                         player.play(shuffled.map { it.file.toURI().toString() }, 0, shuffled.map { it.trackId }, "local")
@@ -766,9 +741,7 @@ private fun MusicContent(
                         player.currentTrackArtist = currentArtist?.name
                         scope.launch { downloader.recordPlay(shuffled.first(), currentArtist?.name ?: "", currentAlbum.name) }
                     }
-                }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this album's downloads")
-                }
+                }, contentDescription = "Shuffle this album's downloads")
                 }
             }
             items(currentAlbum.tracks, key = { it.file.absolutePath }) { track ->
@@ -829,7 +802,7 @@ private fun PlaylistsContent(
                     }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                     }
-                    OutlinedButton(onClick = {
+                    ShuffleGlyphButton(onClick = {
                         val shuffled = playlist.tracks.shuffled()
                         if (shuffled.isNotEmpty()) {
                             player.play(shuffled.map { it.file.toURI().toString() })
@@ -837,9 +810,7 @@ private fun PlaylistsContent(
                             player.currentTrackArtist = playlist.name
                             scope.launch { downloader.recordPlay(shuffled.first(), playlist.name, "") }
                         }
-                    }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                        Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this playlist's downloads")
-                    }
+                    }, contentDescription = "Shuffle this playlist's downloads")
                     }
                 }
                 items(playlist.tracks, key = { it.file.absolutePath }) { track ->

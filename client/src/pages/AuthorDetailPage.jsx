@@ -180,7 +180,7 @@ export default function AuthorDetailPage({ authorId, onNavigate, user }) {
               <select
                 value={sortBy}
                 onChange={e => setSortBy(e.target.value)}
-                className="px-3 py-1.5 rounded-lg bg-light border-2 border-accent2/50 focus:border-accent1 focus:outline-none text-xs text-dark transition-colors cursor-pointer"
+                className="sm-select"
               >
                 <option value="year_desc">Release date (newest first)</option>
                 <option value="year_asc">Release date (oldest first)</option>

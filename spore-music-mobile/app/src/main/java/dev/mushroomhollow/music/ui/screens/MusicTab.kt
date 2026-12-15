@@ -32,6 +32,9 @@ import dev.mushroomhollow.music.download.DownloadQueue
 import dev.mushroomhollow.music.download.OfflineDownloader
 import dev.mushroomhollow.music.player.MusicPlayer
 import kotlinx.coroutines.launch
+import dev.mushroomhollow.music.ui.components.PlayGlyphButton
+import dev.mushroomhollow.music.ui.components.ShuffleGlyphButton
+import dev.mushroomhollow.music.ui.components.SortMenu
 
 private data class MusicNav(
     val artist: Artist? = null,
@@ -331,52 +334,27 @@ private fun SortFilterBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MenuChip(
+        SortMenu(
             label = sorts.firstOrNull { it.first == sortBy }?.second ?: "Name",
             options = sorts,
             onSelect = onSort
         )
-        MenuChip(
+        SortMenu(
             label = filters.firstOrNull { it.first == filterBy }?.second ?: "All artists",
             options = filters,
             onSelect = onFilter
         )
         Spacer(modifier = Modifier.weight(1f))
-        FilledTonalButton(
+        PlayGlyphButton(
             onClick = onPlay,
-            enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Play all artists in this order")
-        }
-        OutlinedButton(
+            contentDescription = "Play all artists in this order",
+            enabled = !busy
+        )
+        ShuffleGlyphButton(
             onClick = onShuffle,
-            enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Icon(Icons.Default.Shuffle, contentDescription = "Shuffle all artists")
-        }
-    }
-}
-
-@Composable
-private fun MenuChip(label: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            onClick = { open = true },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            modifier = Modifier.height(32.dp)
-        ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (value, text) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
-            }
-        }
+            contentDescription = "Shuffle all artists",
+            enabled = !busy
+        )
     }
 }
 
@@ -502,7 +480,7 @@ private fun AlbumTracksView(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Play this album")
                 }
-                OutlinedButton(
+                ShuffleGlyphButton(
                     onClick = {
                         scope.launch {
                             try {
@@ -517,11 +495,8 @@ private fun AlbumTracksView(
                             } catch (_: Exception) { }
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this album")
-                }
+                    contentDescription = "Shuffle this album"
+                )
                 DownloadAllButton(
                     items = tracks,
                     itemId = { it.id },

@@ -176,7 +176,7 @@ private fun PlaylistTracksView(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Play this playlist")
                 }
-                OutlinedButton(
+                ShuffleGlyphButton(
                     onClick = {
                         scope.launch {
                             try {
@@ -188,11 +188,8 @@ private fun PlaylistTracksView(
                             } catch (_: Exception) { }
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this playlist")
-                }
+                    contentDescription = "Shuffle this playlist"
+                )
                 DownloadAllButton(
                     items = tracks,
                     itemId = { it.id },

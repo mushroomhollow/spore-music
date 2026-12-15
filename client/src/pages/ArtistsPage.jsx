@@ -120,7 +120,7 @@ export default function ArtistsPage({ onNavigate, user }) {
             value={filterBy}
             onChange={e => setFilterBy(e.target.value)}
             title="Filter artists"
-            className="px-3 py-1.5 rounded-lg bg-light border-2 border-accent2/50 focus:border-accent1 focus:outline-none text-xs text-dark transition-colors cursor-pointer"
+            className="sm-select"
           >
             <option value="all">All artists</option>
             <option value="has_audio">With playable tracks</option>
@@ -130,7 +130,7 @@ export default function ArtistsPage({ onNavigate, user }) {
             value={sortBy}
             onChange={e => setSortBy(e.target.value)}
             title="Sort artists"
-            className="px-3 py-1.5 rounded-lg bg-light border-2 border-accent2/50 focus:border-accent1 focus:outline-none text-xs text-dark transition-colors cursor-pointer"
+            className="sm-select"
           >
             <option value="name">Name (A–Z)</option>
             <option value="releases">Newest release first</option>
