@@ -55,20 +55,15 @@ export default function ArtistDetailPage({ artistId, onNavigate, user }) {
     if (shuffling) return;
     setShuffling(true);
     try {
-      const data = await fetchTracks({ artist_id: artistId, limit: 999 });
+      // The server decides the order (shuffle=1) and this page plays what it is
+      // given. Nothing here permutes: two randomizers is how the library shuffle
+      // ended up sounding alphabetical.
+      const data = await fetchTracks({ artist_id: artistId, shuffle: 1, limit: 500 });
       const list = data.tracks || data || [];
       if (list.length === 0) return;
-
-      // Fisher-Yates shuffle
-      const shuffled = [...list];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-
-      player.play(shuffled);
+      player.play(list);
     } catch (err) {
-      console.error('Failed to fetch tracks for shuffle:', err);
+      console.error('Failed to fetch shuffled tracks:', err);
     } finally {
       setShuffling(false);
     }

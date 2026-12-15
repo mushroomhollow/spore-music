@@ -273,15 +273,16 @@ private fun ArtistAlbumsView(
                 onClick = {
                     scope.launch {
                         try {
-                            val allTracks = nav.albums.flatMap { album -> repository.getAlbumTracks(album.id) }
+                            // The server decides the order (shuffle = true) and this plays
+                            // what it was given — no permutation on the device.
+                            val allTracks = repository.getArtistTracks(a.id, shuffle = true, limit = 500)
                             // (track, resolved uri) pairs so filtering out
                             // file-less tracks can't misalign urls from tracks.
                             val playable = allTracks.mapNotNull { t ->
                                 t.relativePath?.let { t to downloader.resolveUri(t, repository.streamUrl(t.id)) }
                             }
                             if (playable.isNotEmpty()) {
-                                val shuffled = playable.shuffled()
-                                player.playWithMetadata(shuffled.map { it.second }, shuffled.map { it.first })
+                                player.playWithMetadata(playable.map { it.second }, playable.map { it.first })
                             }
                         } catch (_: Exception) { }
                     }

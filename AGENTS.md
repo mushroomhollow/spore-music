@@ -102,6 +102,13 @@ file silently does nothing on an existing install. Fresh installs get the curren
 - API access goes through `src/api/client.js` (`baseURL: '/api'`, device headers).
   Never hardcode an absolute URL in the client.
 - Tab-like screens live in their own file; the app loads per-tab, not per-row.
+- **Order is decided by the server.** Every "Shuffle Play" asks for it —
+  `GET /api/tracks?shuffle=1`, `GET /api/playlists/:id?shuffle=1` — and plays the
+  order it receives. Clients never permute a list themselves: when both ends
+  randomise, the result is a queue of alphabetical neighbours that looks random
+  and is not, and nobody can tell which layer to fix. The single exception is the
+  mobile *Downloads/Local* shuffle, which reorders files already on the device
+  because it has to work with no server reachable.
 
 ## Security notes
 

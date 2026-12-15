@@ -15,8 +15,8 @@ export async function deletePlaylist(id) {
   return data;
 }
 
-export async function fetchPlaylist(id) {
-  const { data } = await api.get(`/playlists/${id}`);
+export async function fetchPlaylist(id, params = {}) {
+  const { data } = await api.get(`/playlists/${id}`, { params });
   return data;
 }
 

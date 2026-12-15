@@ -394,6 +394,9 @@ private fun LocalDashboardContent(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // ── Shuffle Play (local) ──
+        // The one shuffle that stays on the device, because the pool is files
+        // already here and it has to work with no server reachable. Every library
+        // shuffle (home, artist) asks the server for a shuffled order instead.
         // Every tap shuffles the device's downloaded tracks into a fresh
         // queue and starts it.
         item {

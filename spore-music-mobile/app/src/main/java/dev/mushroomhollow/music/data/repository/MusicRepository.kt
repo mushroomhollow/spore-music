@@ -45,8 +45,12 @@ class MusicRepository(
         return api.getTracks(limit = count, shuffle = true).tracks
     }
 
-    suspend fun getArtistTracks(artistId: String): List<Track> {
-        return api.getTracks(artistId = artistId).tracks
+    /**
+     * This artist's tracks, in the order the server returns them — shuffled when
+     * [shuffle] is set, so nothing on the device reorders the queue.
+     */
+    suspend fun getArtistTracks(artistId: String, shuffle: Boolean = false, limit: Int = 999): List<Track> {
+        return api.getTracks(artistId = artistId, limit = limit, shuffle = shuffle).tracks
     }
 
     suspend fun search(query: String): SearchResponse {

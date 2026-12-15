@@ -61,6 +61,9 @@ router.get('/:id', requireSession, async (req, res) => {
       return res.status(404).json({ error: 'Playlist not found' });
     }
 
+    // The order is decided here, not in the client: shuffle=1 asks for a random one.
+    const shuffle = ['1', 'true', 'yes'].includes(String(req.query.shuffle || '').toLowerCase());
+
     const tracksResult = await pool.query(
       `SELECT t.id, t.title,
               t.artist_id, ar.name AS artist_name,
@@ -73,7 +76,7 @@ router.get('/:id', requireSession, async (req, res) => {
        LEFT JOIN artists ar ON ar.id = t.artist_id
        LEFT JOIN albums al ON al.id = t.album_id
        WHERE pt.playlist_id = $1
-       ORDER BY pt.position ASC`,
+       ORDER BY ${shuffle ? 'random()' : 'pt.position ASC'}`,
       [req.params.id]
     );
 

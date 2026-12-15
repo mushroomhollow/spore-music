@@ -39,16 +39,16 @@ export default function PlaylistDetailPage({ playlistId, onNavigate, refreshPlay
     }
   };
 
-  const handleShufflePlay = () => {
-    const available = tracks.filter(t => t.relative_path);
-    if (available.length > 0) {
-      const shuffled = [...available];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-      player.play(shuffled);
+  const handleShufflePlay = async () => {
+    try {
+      // Ordered by the server (shuffle=1), as on the artist page.
+      const data = await fetchPlaylist(playlistId, { shuffle: 1 });
+      const available = (data.tracks || []).filter(t => t.relative_path);
+      if (available.length === 0) return;
+      player.play(available);
       trackPlaylistPlay(playlistId).then(() => refreshPlaylists?.()).catch(() => {});
+    } catch (err) {
+      console.error('Failed to fetch a shuffled playlist:', err);
     }
   };
 
