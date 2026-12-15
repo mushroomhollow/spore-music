@@ -16,6 +16,10 @@ import dev.mushroomhollow.music.data.api.CookieStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Singleton-style audio player using Media3 ExoPlayer.
@@ -54,6 +58,43 @@ class MusicPlayer private constructor(context: Context) {
         )
         .build()
 
+    // ── Session artwork ──────────────────────────────────────────
+    // Android Auto, the notification and the lock screen draw art from the session's
+    // MediaMetadata and from nowhere else, and they cannot fetch it themselves — the
+    // image endpoint needs this app's session cookie. Every queued entry keeps a Key,
+    // and whichever one starts playing has its cover resolved and attached.
+    private val artwork by lazy { Artwork(appContext) }
+    private val artworkKeys = mutableListOf<Artwork.Key?>()
+    private var artworkInFlight: String? = null
+    private val artworkScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Everything needed to build — and later rebuild, with art — one queue entry. */
+    private data class QueueEntry(
+        val uri: String,
+        val mediaId: String,
+        val title: String,
+        val artist: String = "",
+        val album: String = "",
+        val trackNumber: Int = 0
+    )
+
+    private val queueEntries = mutableListOf<QueueEntry>()
+
+    private fun itemFor(entry: QueueEntry, art: ByteArray? = null): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(entry.title)
+            .setArtist(entry.artist)
+            .setAlbumTitle(entry.album)
+            .setTrackNumber(entry.trackNumber)
+            .apply { if (art != null) setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+            .build()
+        return MediaItem.Builder()
+            .setUri(entry.uri)
+            .setMediaId(entry.mediaId)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
     // Reactive state for Compose
     var isPlaying by mutableStateOf(false)
         private set
@@ -82,8 +123,40 @@ class MusicPlayer private constructor(context: Context) {
                 // Called when the current media item changes — auto-advance,
                 // skip next/prev, seek, or playlist change.
                 updateCurrentTrack()
+                attachArtwork(exoPlayer.currentMediaItemIndex)
             }
         })
+    }
+
+    /**
+     * Attach the current entry's cover to its session metadata.
+     *
+     * Called when playback starts and again whenever the item changes. It runs off
+     * the main thread so pressing play never waits on a fetch, and it replaces only
+     * that item's metadata — never the item — so playback is not disturbed. The guard
+     * on artworkData keeps a second pass from rebuilding an item that already has art.
+     */
+    private fun attachArtwork(index: Int) {
+        if (index < 0 || index >= exoPlayer.mediaItemCount) return
+        val key = artworkKeys.getOrNull(index) ?: return
+        if (exoPlayer.getMediaItemAt(index).mediaMetadata.artworkData != null) return
+
+        val mediaId = exoPlayer.getMediaItemAt(index).mediaId
+        if (artworkInFlight == mediaId) return
+        artworkInFlight = mediaId
+
+        artworkScope.launch {
+            try {
+                val bytes = artwork.bytes(key) ?: return@launch
+                val now = exoPlayer.currentMediaItemIndex
+                if (now < 0 || now >= exoPlayer.mediaItemCount) return@launch
+                val entry = queueEntries.getOrNull(now) ?: return@launch
+                if (entry.mediaId != mediaId) return@launch
+                exoPlayer.replaceMediaItem(now, itemFor(entry, bytes))
+            } finally {
+                if (artworkInFlight == mediaId) artworkInFlight = null
+            }
+        }
     }
 
     /** Update reactive state from the current ExoPlayer position. */
@@ -134,20 +207,17 @@ class MusicPlayer private constructor(context: Context) {
             raw.replace(Regex("""^\d+\s*[-–—]\s*"""), "")
         }
 
-        val mediaItems = trackUrls.mapIndexed { index, url ->
-            MediaItem.Builder()
-                .setUri(url)
-                .setMediaId(url)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(currentQueueTitles.getOrNull(index) ?: "")
-                        .build()
-                )
-                .build()
-        }
-        exoPlayer.setMediaItems(mediaItems, startIndex, 0L)
+        queueEntries.clear()
+        queueEntries.addAll(trackUrls.mapIndexed { index, url ->
+            QueueEntry(uri = url, mediaId = url, title = currentQueueTitles.getOrNull(index) ?: "")
+        })
+        artworkKeys.clear()
+        artworkKeys.addAll(trackUrls.map { artwork.keyForUri(it) })
+
+        exoPlayer.setMediaItems(queueEntries.map { itemFor(it) }, startIndex, 0L)
         exoPlayer.prepare()
         exoPlayer.play()
+        attachArtwork(startIndex)
         currentTrackTitle = currentQueueTitles.getOrNull(startIndex)
         startForegroundService()
     }
@@ -171,28 +241,32 @@ class MusicPlayer private constructor(context: Context) {
         currentTrackId = tracks.getOrNull(startIndex)?.id
         currentTrackSource = "server"
 
-        // Attach full MediaMetadata so the MediaSession (and Android Auto's
-        // Now Playing card + up-next queue) shows real title/artist/album.
-        val mediaItems = streamUrls.mapIndexed { index, url ->
+        // Full metadata so the MediaSession (Android Auto's Now Playing card and the
+        // up-next queue) shows real title/artist/album, and each entry remembers where
+        // its cover would come from.
+        queueEntries.clear()
+        queueEntries.addAll(streamUrls.mapIndexed { index, url ->
             val track = tracks.getOrNull(index)
-            MediaItem.Builder()
-                .setUri(url)
-                .setMediaId(track?.id ?: url)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track?.title ?: "")
-                        .setArtist(track?.artistName ?: "")
-                        .setAlbumTitle(track?.albumTitle ?: "")
-                        .setTrackNumber(track?.trackNumber ?: 0)
-                        .build()
-                )
-                .build()
-        }
+            QueueEntry(
+                uri = url,
+                mediaId = track?.id ?: url,
+                title = track?.title ?: "",
+                artist = track?.artistName ?: "",
+                album = track?.albumTitle ?: "",
+                trackNumber = track?.trackNumber ?: 0
+            )
+        })
+        artworkKeys.clear()
+        artworkKeys.addAll(tracks.map { t ->
+            artwork.keyForEntity("album", t.albumId) ?: artwork.keyForEntity("artist", t.artistId)
+        })
+
         // startPositionMs lets podcasts/audiobooks resume mid-item; only the
         // starting item seeks (subsequent items play from 0 — web semantics).
-        exoPlayer.setMediaItems(mediaItems, startIndex, startPositionMs)
+        exoPlayer.setMediaItems(queueEntries.map { itemFor(it) }, startIndex, startPositionMs)
         exoPlayer.prepare()
         exoPlayer.play()
+        attachArtwork(startIndex)
         currentTrackTitle = tracks.getOrNull(startIndex)?.title
         currentTrackArtist = tracks.getOrNull(startIndex)?.artistName
         startForegroundService()
@@ -220,21 +294,22 @@ class MusicPlayer private constructor(context: Context) {
         currentTrackId = ids.getOrNull(startIndex)
         currentTrackSource = "local"
 
-        val mediaItems = urls.mapIndexed { index, url ->
-            MediaItem.Builder()
-                .setUri(url)
-                .setMediaId(ids.getOrNull(index) ?: url)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(titles.getOrNull(index) ?: "")
-                        .setArtist(artists.getOrNull(index) ?: "")
-                        .build()
-                )
-                .build()
-        }
-        exoPlayer.setMediaItems(mediaItems, startIndex, startPositionMs)
+        queueEntries.clear()
+        queueEntries.addAll(urls.mapIndexed { index, url ->
+            QueueEntry(
+                uri = url,
+                mediaId = ids.getOrNull(index) ?: url,
+                title = titles.getOrNull(index) ?: "",
+                artist = artists.getOrNull(index) ?: ""
+            )
+        })
+        artworkKeys.clear()
+        artworkKeys.addAll(urls.map { artwork.keyForUri(it) })
+
+        exoPlayer.setMediaItems(queueEntries.map { itemFor(it) }, startIndex, startPositionMs)
         exoPlayer.prepare()
         exoPlayer.play()
+        attachArtwork(startIndex)
         currentTrackTitle = titles.getOrNull(startIndex)
         currentTrackArtist = artists.getOrNull(startIndex)
         startForegroundService()

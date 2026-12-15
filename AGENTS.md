@@ -134,6 +134,22 @@ file silently does nothing on an existing install. Fresh installs get the curren
   Android signing key: `spore-music-mobile/android-keystore.jks` is gitignored and
   `.dockerignore` keeps it out of every image.
 
+## Android playback and artwork
+
+Android Auto, the media notification and the lock screen draw album art from the
+session's `MediaMetadata` and from nothing else. They also cannot fetch it: the image
+endpoint needs this app's session cookie. So the app resolves covers itself —
+`player/Artwork.kt` reads the `cover.jpg` beside a downloaded file, or downloads the
+server image once and caches it under `filesDir/artwork` — and attaches it as
+`artworkData` on the item that is playing. Two rules follow:
+
+- Art is never written into the media tree, and never read from the file's own
+  embedded picture: the library can be read-only, and one source of art (the folder's
+  `cover.jpg`) is what keeps the app, the web UI and the car showing the same image.
+- `artworkData` is embedded in the session metadata, which rides a binder
+  transaction: downscale before attaching (512 px, JPEG) or a queue of full-size
+  covers throws `TransactionTooLargeException`.
+
 ## Android builds
 
 There are two paths to the same signed APK, and they must stay interchangeable:
