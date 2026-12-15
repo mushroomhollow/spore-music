@@ -276,6 +276,7 @@ first: with `-T` the container has no terminal to ask on:
 ```sh
 cd /opt/spore-music/docker
 read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo
+export STORE_PASSWORD
 docker compose --profile build run --rm -T builder --init-keystore
 unset STORE_PASSWORD
 ```
@@ -285,6 +286,7 @@ container already serves at `/apk/`. No restart, no web image rebuild:
 
 ```sh
 read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+export STORE_PASSWORD
 docker compose --profile build run --rm -T builder build
 unset STORE_PASSWORD
 ```

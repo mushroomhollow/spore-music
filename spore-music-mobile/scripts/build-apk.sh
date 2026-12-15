@@ -35,6 +35,7 @@
 #
 #   docker compose --profile build run --rm -T builder --check
 #   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+#   export STORE_PASSWORD
 #   docker compose --profile build run --rm -T builder build
 #   unset STORE_PASSWORD
 #
@@ -245,6 +246,7 @@ for on the host first and passed in the environment:
   docker compose --profile build build builder
   docker compose --profile build run --rm -T builder --check
   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+  export STORE_PASSWORD
   docker compose --profile build run --rm -T builder build
   unset STORE_PASSWORD
 USAGE
@@ -598,6 +600,7 @@ run_check() {
       say "  passphrase you want on the host first, then run the same command."
       say ""
       say "    read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo"
+      say "    export STORE_PASSWORD"
       say "    $(next_command --init-keystore)"
       say "    unset STORE_PASSWORD"
     else
@@ -614,6 +617,7 @@ run_check() {
       say "  what leaves a piped build looking frozen; with -T there is none to ask on:"
       say ""
       say "    read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo"
+      say "    export STORE_PASSWORD"
       say "    $(next_command build)"
       say "    unset STORE_PASSWORD"
     else

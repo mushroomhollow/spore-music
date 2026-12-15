@@ -50,7 +50,8 @@ terminal in the container, the passphrase is typed on the host first:
 
 ```bash
 read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo   # before either command
-unset STORE_PASSWORD                                     # after it
+export STORE_PASSWORD                                     # compose reads its environment
+unset STORE_PASSWORD                                      # after it
 ```
 
 The APK is written into `client/public/apk/` and served at `/apk/…` straight
