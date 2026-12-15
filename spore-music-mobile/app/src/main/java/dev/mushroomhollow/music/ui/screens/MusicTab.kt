@@ -291,7 +291,7 @@ private fun ArtistAlbumsView(
             ) {
                 Icon(Icons.Default.Shuffle, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Shuffle All (${a.albumCount} albums, ${a.trackCount} tracks)")
+                Text("Shuffle Play")
             }
         }
         item { Text("Albums", style = MaterialTheme.typography.headlineMedium) }
