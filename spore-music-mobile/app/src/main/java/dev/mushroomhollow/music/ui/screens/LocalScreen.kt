@@ -593,7 +593,11 @@ private fun MusicContent(
     val shownArtists = when (sortKey) {
         "recent" -> library.sortedByDescending { artistAddedAt[it.name] ?: 0L }
         "played" -> library.sortedByDescending { artistPlays[it.name] ?: 0 }
-        "random" -> randomOrder?.let { ids -> library.sortedBy { ids.indexOf(it.name) } } ?: library
+        // An artist downloaded after the shuffle was drawn has no index; it goes last
+        // rather than first, which is where indexOf's -1 would otherwise put it.
+        "random" -> randomOrder?.let { ids ->
+            library.sortedBy { ids.indexOf(it.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        } ?: library
         else -> library
     }
 

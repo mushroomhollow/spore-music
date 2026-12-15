@@ -68,22 +68,32 @@ export default function ArtistsPage({ onNavigate, user }) {
 
   // ── Load artists with pagination ─────────────────────
   const loadArtists = useCallback(async (page, { reset = false } = {}) => {
-    if (loadingArtists) return;
+    // A new sort or filter must not be dropped because a page happened to be in
+    // flight; only ordinary pagination waits its turn.
+    if (loadingArtists && !reset) return;
     if (!reset && !hasMoreArtists) return;
+    // Random has one page by definition; a race with the scroll observer must not
+    // append a second draw of the same library onto it.
+    if (sortBy === 'random' && page > 0) return;
     setLoadingArtists(true);
     try {
       const data = await fetchArtists({ limit: 50, offset: page * 50, sort: sortBy, filter: filterBy });
       const list = data.artists || data || [];
       const total = typeof data.total === 'number' ? data.total : null;
-      if (list.length < 50 || (total != null && page * 50 + list.length >= total)) setHasMoreArtists(false);
+      // A random order has no stable pages: page 2 is a fresh draw, so it repeats
+      // artists already on screen. One page, then stop.
+      if (sortBy === 'random' || list.length < 50 || (total != null && page * 50 + list.length >= total)) {
+        setHasMoreArtists(false);
+      }
       setArtists(prev => (page === 0 ? list : [...prev, ...list]));
       setArtistPage(page);
+      // deps must include the sort/filter the request was built from
     } catch {
       setHasMoreArtists(false);
     } finally {
       setLoadingArtists(false);
     }
-  }, [loadingArtists, hasMoreArtists]);
+  }, [loadingArtists, hasMoreArtists, sortBy, filterBy]);
 
   // A new sort or filter is a different list: start again at page zero.
   useEffect(() => {

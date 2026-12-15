@@ -64,6 +64,21 @@ server/
 self-contained and is meant to be copyable into another project. Keep that true —
 no cross-module imports other than `db/pool`, `config` and `lib/*`.
 
+## List ordering
+
+List endpoints take the order as parameters, because the lists are paginated and a
+client that sorts its own page sorts a page, not the library:
+
+- `GET /api/artists?sort=name|releases|plays|random&filter=all|has_audio|no_audio`
+- `GET /api/artists/queue?sort=…&filter=…&shuffle=1` — every playable track in the
+  artist order, capped at 5000
+- `GET /api/tracks?shuffle=1`, `GET /api/playlists/:id?shuffle=1` — order by `random()`
+
+`plays` reads `user_play_history.play_count`, which is per user and counts track plays;
+`releases` uses the artist's newest album `year`, the only date an album stores.
+`no_audio` is a claim about files: an artist can hold albums and track rows whose
+`relative_path` is null, and none of that can be played.
+
 ## Data model worth knowing
 
 - **The folder is the entity's identity.** Artists, albums, authors, books and

@@ -31,7 +31,9 @@ import dev.mushroomhollow.music.data.repository.MusicRepository
 import dev.mushroomhollow.music.download.DownloadQueue
 import dev.mushroomhollow.music.download.OfflineDownloader
 import dev.mushroomhollow.music.player.MusicPlayer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import dev.mushroomhollow.music.ui.components.PlayGlyphButton
 import dev.mushroomhollow.music.ui.components.ShuffleGlyphButton
 import dev.mushroomhollow.music.ui.components.SortMenu
@@ -78,12 +80,15 @@ fun MusicTab(
             return@LaunchedEffect
         }
         queueBusy = true
-        sortedArtists = try {
-            repository.getArtists(limit = 500, offset = 0, sort = sortBy, filter = filterBy)
+        try {
+            sortedArtists = repository.getArtists(limit = 500, offset = 0, sort = sortBy, filter = filterBy)
         } catch (_: Exception) {
-            emptyList()
+            sortedArtists = emptyList()
+        } finally {
+            // finally, not a plain assignment: switching sort twice quickly cancels
+            // this effect, and a stuck flag would leave Play and Shuffle disabled.
+            queueBusy = false
         }
-        queueBusy = false
     }
 
     // Play and Shuffle take the whole list in the order shown; the server builds the
@@ -92,8 +97,13 @@ fun MusicTab(
         scope.launch {
             try {
                 val list = repository.getArtistQueue(sortBy, filterBy, shuffle)
-                val playable = list.mapNotNull { t ->
-                    t.relativePath?.let { t to downloader.resolveUri(t, repository.streamUrl(t.id)) }
+                // resolveUri hits the download database per track (and blocks on it), so
+                // a whole-library queue resolves off the main thread — 5000 of those on
+                // it is an ANR, not a slow start.
+                val playable = withContext(Dispatchers.IO) {
+                    list.mapNotNull { t ->
+                        t.relativePath?.let { t to downloader.resolveUri(t, repository.streamUrl(t.id)) }
+                    }
                 }
                 if (playable.isNotEmpty()) {
                     player.playWithMetadata(playable.map { it.second }, playable.map { it.first })

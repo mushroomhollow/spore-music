@@ -112,8 +112,14 @@ data class PlayHistoryEntity(
     val artistName: String,
     val albumName: String,
     val playedAt: Long = System.currentTimeMillis(),
-    /** Times this track has been played on this device. Recency alone cannot rank. */
-    val playCount: Int = 1
+    /**
+     * Times this track has been played on this device. Recency alone cannot rank.
+     *
+     * The default is declared here as well as in the migration: Room compares the
+     * schema it expects against the one it finds, and a DEFAULT that exists in the
+     * database but not on the entity fails that comparison when the database opens.
+     */
+    @ColumnInfo(defaultValue = "1") val playCount: Int = 1
 )
 
 /** One artist's total plays, for the local "Most played" sort. */
