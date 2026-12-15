@@ -40,6 +40,15 @@ class Artwork(context: Context) {
 
     private val cacheDir = File(context.filesDir, "artwork").apply { mkdirs() }
 
+    /**
+     * Resolved answers for this process, keyed by file path or image URL.
+     *
+     * A 12-track album is one cover asked for twelve times; without this the queue
+     * would decode the same JPEG repeatedly. An empty array records "asked, there is
+     * none" so a 404 is not retried for every track on the album.
+     */
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -71,16 +80,24 @@ class Artwork(context: Context) {
     }
 
     /** Resolve and shrink the art, or null if there is none to be had. */
-    suspend fun bytes(key: Key): ByteArray? = withContext(Dispatchers.IO) {
-        val raw = when {
-            key.localFile != null && key.localFile.exists() ->
-                runCatching { key.localFile.readBytes() }.getOrNull()
-            key.imageUrl != null ->
-                cached(key.imageUrl) ?: fetch(key.imageUrl)?.also { cache(key.imageUrl, it) }
-            else -> null
+    suspend fun bytes(key: Key): ByteArray? {
+        val memoKey = key.localFile?.absolutePath ?: key.imageUrl ?: return null
+        memo[memoKey]?.let { return it.takeIf { bytes -> bytes.isNotEmpty() } }
+
+        val shrunk = withContext(Dispatchers.IO) {
+            val raw = when {
+                key.localFile != null && key.localFile.exists() ->
+                    runCatching { key.localFile.readBytes() }.getOrNull()
+                key.imageUrl != null ->
+                    cached(key.imageUrl) ?: fetch(key.imageUrl)?.also { cache(key.imageUrl, it) }
+                else -> null
+            }
+            raw?.let { shrink(it) }
         }
-        raw?.let { shrink(it) }
+        memo[memoKey] = shrunk ?: ByteArray(0)
+        return shrunk
     }
+
 
     private fun fetch(url: String): ByteArray? = runCatching {
         val builder = Request.Builder().url(url).get()

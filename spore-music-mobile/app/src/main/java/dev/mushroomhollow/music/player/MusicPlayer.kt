@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -66,6 +67,7 @@ class MusicPlayer private constructor(context: Context) {
     private val artwork by lazy { Artwork(appContext) }
     private val artworkKeys = mutableListOf<Artwork.Key?>()
     private var artworkInFlight: String? = null
+    private var artworkJob: Job? = null
     private val artworkScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Everything needed to build — and later rebuild, with art — one queue entry. */
@@ -124,6 +126,7 @@ class MusicPlayer private constructor(context: Context) {
                 // skip next/prev, seek, or playlist change.
                 updateCurrentTrack()
                 attachArtwork(exoPlayer.currentMediaItemIndex)
+                prefetchArtwork(exoPlayer.currentMediaItemIndex)
             }
         })
     }
@@ -131,10 +134,15 @@ class MusicPlayer private constructor(context: Context) {
     /**
      * Attach the current entry's cover to its session metadata.
      *
-     * Called when playback starts and again whenever the item changes. It runs off
-     * the main thread so pressing play never waits on a fetch, and it replaces only
-     * that item's metadata — never the item — so playback is not disturbed. The guard
-     * on artworkData keeps a second pass from rebuilding an item that already has art.
+     * This is the fallback, not the main path: [prefetchArtwork] attaches art to the
+     * items ahead of the playhead before they start, so the playing item normally
+     * already carries art and nothing is replaced mid-track. What is left for this
+     * function is the one case prefetch cannot cover — a streamed album on its first
+     * play, where no cover is cached yet — and there the replacement happens once per
+     * album rather than once per track.
+     *
+     * It runs off the main thread so pressing play never waits on a fetch, and the
+     * artworkData guard keeps a second pass from rebuilding an item that has art.
      */
     private fun attachArtwork(index: Int) {
         if (index < 0 || index >= exoPlayer.mediaItemCount) return
@@ -155,6 +163,39 @@ class MusicPlayer private constructor(context: Context) {
                 exoPlayer.replaceMediaItem(now, itemFor(entry, bytes))
             } finally {
                 if (artworkInFlight == mediaId) artworkInFlight = null
+            }
+        }
+    }
+
+    /**
+     * Resolve art for the items just ahead of [from] and attach it to them.
+     *
+     * Replacing a media item that is *not* the current one cannot disturb playback:
+     * only that item's source is rebuilt, and it is not running. So each track starts
+     * with its cover already in the session metadata and the car draws it from the
+     * first frame, instead of being replaced while it plays.
+     *
+     * The window is deliberately small. A "play all artists" queue can be thousands of
+     * tracks, and resolving an album cover a thousand tracks early is a request for a
+     * picture nobody is about to see.
+     */
+    private fun prefetchArtwork(from: Int, ahead: Int = 8) {
+        if (from < 0) return
+        artworkJob?.cancel()
+        artworkJob = artworkScope.launch {
+            for (index in from until minOf(from + ahead, queueEntries.size)) {
+                if (index == exoPlayer.currentMediaItemIndex) continue
+                val entry = queueEntries.getOrNull(index) ?: continue
+                val key = artworkKeys.getOrNull(index) ?: continue
+                if (index >= exoPlayer.mediaItemCount) continue
+                if (exoPlayer.getMediaItemAt(index).mediaMetadata.artworkData != null) continue
+
+                val bytes = artwork.bytes(key) ?: continue
+
+                // The queue may have been replaced while the cover was being fetched.
+                if (queueEntries.getOrNull(index)?.mediaId != entry.mediaId) continue
+                if (index >= exoPlayer.mediaItemCount) continue
+                exoPlayer.replaceMediaItem(index, itemFor(entry, bytes))
             }
         }
     }
@@ -218,6 +259,7 @@ class MusicPlayer private constructor(context: Context) {
         exoPlayer.prepare()
         exoPlayer.play()
         attachArtwork(startIndex)
+        prefetchArtwork(startIndex)
         currentTrackTitle = currentQueueTitles.getOrNull(startIndex)
         startForegroundService()
     }
@@ -267,6 +309,7 @@ class MusicPlayer private constructor(context: Context) {
         exoPlayer.prepare()
         exoPlayer.play()
         attachArtwork(startIndex)
+        prefetchArtwork(startIndex)
         currentTrackTitle = tracks.getOrNull(startIndex)?.title
         currentTrackArtist = tracks.getOrNull(startIndex)?.artistName
         startForegroundService()
@@ -310,6 +353,7 @@ class MusicPlayer private constructor(context: Context) {
         exoPlayer.prepare()
         exoPlayer.play()
         attachArtwork(startIndex)
+        prefetchArtwork(startIndex)
         currentTrackTitle = titles.getOrNull(startIndex)
         currentTrackArtist = artists.getOrNull(startIndex)
         startForegroundService()
