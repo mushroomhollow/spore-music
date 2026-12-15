@@ -1,0 +1,45 @@
+{
+  "_comment": "Copy to config/spore-music.config.json and edit. Every value can also be an environment variable, which wins over this file. See docs/CONFIGURATION.md.",
+
+  "default": {
+    "server": {
+      "port": 4071,
+      "corsOrigin": "",
+      "trustedProxies": [],
+      "siteName": ""
+    },
+    "session": {
+      "secret": "",
+      "expireHours": 72
+    },
+    "database": {
+      "host": "localhost",
+      "port": 5432,
+      "name": "spore_music",
+      "user": "admin",
+      "password": ""
+    },
+    "library": {
+      "musicPath": "/srv/spore-music/library/music",
+      "audiobookPath": "/srv/spore-music/library/audiobooks",
+      "podcastPath": "/srv/spore-music/library/podcasts",
+      "scanBatchSize": 50
+    },
+    "storage": {
+      "dataDir": "",
+      "logDir": ""
+    }
+  },
+
+  "development": {
+    "server": { "port": 3071, "corsOrigin": "http://localhost:3070" },
+    "database": { "name": "spore_music_dev" },
+    "library": {
+      "musicPath": "./library/music",
+      "audiobookPath": "./library/audiobooks",
+      "podcastPath": "./library/podcasts"
+    }
+  },
+
+  "production": {}
+}

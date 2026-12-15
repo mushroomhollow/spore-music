@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background circle -->
+    <path
+        android:fillColor="#099396"
+        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+    <!-- Music note -->
+    <path
+        android:fillColor="#FBFEDF"
+        android:pathData="M44,72V36l24,-4v16L48,52v20a8,8 0,1 0,4 7V50l20,-3v-8l-24,4v29a8,8 0,1 0,4 7V72z" />
+</vector>

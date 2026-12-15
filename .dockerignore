@@ -1,0 +1,19 @@
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+.git
+.hermes
+**/*.log
+*.apk
+*.aab
+*.keystore
+*.jks
+*.pem
+
+# Never bake a deployment's settings or a mounted library into an image
+config/spore-music.config.json
+docker/.env
+library/
+server/data/
+server/logs/

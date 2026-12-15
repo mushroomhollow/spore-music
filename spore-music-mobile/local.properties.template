@@ -1,0 +1,16 @@
+# This file must be created at spore-music-mobile/local.properties
+# (It is gitignored — each developer creates their own copy)
+
+# Point this at your Android SDK installation. The usual locations are:
+#   Linux package managers   /opt/android-sdk
+#   Android Studio           ~/Android/Sdk
+#   macOS                    ~/Library/Android/sdk
+#   Windows                  %LOCALAPPDATA%\Android\Sdk
+#
+# Uncomment the one that matches your machine, or set ANDROID_HOME instead:
+#sdk.dir=/opt/android-sdk
+#sdk.dir=/home/<your-username>/Android/Sdk
+#
+# You do not need this file at all if you build in the container — the builder
+# image has the JDK and the SDK, and answers the same questions:
+#   cd docker && docker compose --profile build run --rm builder --check

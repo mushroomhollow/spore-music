@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Spore Music</string>
+    <string name="app_description">A music player for your own library</string>
+</resources>

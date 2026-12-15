@@ -1,0 +1,32 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+# Built artifacts
+*.apk
+*.aab
+build/
+.gradle/
+local.properties
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+out/
+*.log
+*.hprof
+*.jar
+*.aar
+*.war
+__pycache__/
+*.pyc
+
+# Signing material — belongs to whoever builds the release APK, never the repo
+*.jks
+*.keystore

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep automotive_app_desc.xml through resource shrinking — it is referenced
+     only from manifest <meta-data>, which the shrinker does not treat as a
+     usage root; without this the file is stripped from release APKs and the
+     Android Auto declaration silently breaks. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@xml/automotive_app_desc" />

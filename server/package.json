@@ -1,0 +1,25 @@
+{
+  "name": "spore-music",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Unlicense",
+  "description": "Multi-user music player for NAS libraries — web app, Android phone, and Android Auto",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "db:migrate": "node db/migrate.js",
+    "db:baseline": "node db/migrate.js --baseline",
+    "db:backup": "node scripts/backup-db.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "crypto": "^1.0.1",
+    "express": "^4.21.0",
+    "express-rate-limit": "^8.6.1",
+    "music-metadata": "^11.14.0",
+    "pg": "^8.11.3",
+    "uuid": "^9.0.0"
+  }
+}

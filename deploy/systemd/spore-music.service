@@ -1,0 +1,29 @@
+[Unit]
+Description=Spore-Music
+Documentation=https://github.com/mushroomhollow/spore-music
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=spore-music
+Group=spore-music
+WorkingDirectory=/opt/spore-music/server
+
+# Settings live in the config file (config/load.js) by default. This drop-in is
+# for the values you would rather keep out of a world-readable file — chiefly
+# the database password. The leading '-' makes it optional, so a unit installed
+# before that file exists still starts.
+EnvironmentFile=-/etc/spore-music/spore-music.env
+Environment=NODE_ENV=production
+
+# Adjust to wherever node is on this host (`command -v node`).
+ExecStart=/usr/bin/node index.js
+
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

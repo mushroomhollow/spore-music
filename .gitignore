@@ -1,0 +1,31 @@
+node_modules/
+.env
+.hermes/
+server/data/
+server/logs/
+client/dist/
+*.log
+.DS_Store
+
+# python venv (uv)
+server/.venv/
+__pycache__/
+
+# The deployment's own settings — copy the example and edit that instead
+config/spore-music.config.json
+docker/.env
+
+# A library mounted inside the checkout (the compose default is docker/library)
+/library/
+/docker/library/
+
+# Android build output and signing material — keys belong to whoever builds
+*.apk
+*.aab
+*.keystore
+*.jks
+*.pem
+
+# Database dumps
+*.sql.gz
+*.dump

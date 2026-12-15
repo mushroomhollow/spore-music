@@ -1,0 +1,414 @@
+#!/usr/bin/env bash
+# ─── Spore-Music: one-time setup ──────────────────────────────────────────────
+#
+# Run this once from a checkout of the repository:
+#
+#     ./setup
+#
+# It asks a handful of questions, works out how this install should run (a
+# container stack, or directly on this machine), does the installation for that
+# shape, and tells you exactly which file to edit afterwards.
+#
+# It prompts for everything and takes no flags on purpose: one script, one path
+# through it. Answers can be piped in on stdin, so a script or an agent can drive
+# it too. Nothing is overwritten without a prompt, and anything replaced is copied
+# to <file>.bak-<timestamp> first.
+# ─────────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="$ROOT/config/spore-music.config.json"
+CONFIG_EXAMPLE="$ROOT/config/spore-music.config.example.json"
+DOCKER_ENV="$ROOT/docker/.env"
+
+# ─── Output helpers ──────────────────────────────────────────────────────────
+if [ -t 1 ]; then
+  B=$'\033[1m'; D=$'\033[2m'; G=$'\033[32m'; O=$'\033[33m'; R=$'\033[31m'; N=$'\033[0m'
+else
+  B=""; D=""; G=""; O=""; R=""; N=""
+fi
+step() { printf '\n%s=== %s%s\n' "$B" "$*" "$N"; }
+info() { printf '  %s\n' "$*"; }
+dim()  { printf '  %s%s%s\n' "$D" "$*" "$N"; }
+good() { printf '  %s%s%s\n' "$G" "$*" "$N"; }
+warn() { printf '  %s! %s%s\n' "$O" "$*" "$N" >&2; }
+err()  { printf '  %sERROR: %s%s\n' "$R" "$*" "$N" >&2; }
+die()  { err "$*"; exit 1; }
+
+ask() { # ask <var> <prompt> [default]
+  local __var="$1" __prompt="$2" __default="${3:-}" __answer=""
+  while :; do
+    if [ -n "$__default" ]; then
+      printf '  %s [%s]: ' "$__prompt" "$__default"
+    else
+      printf '  %s: ' "$__prompt"
+    fi
+    IFS= read -r __answer || { printf '\n'; err "no answer for: $__prompt"; exit 1; }
+    [ -n "$__answer" ] || __answer="$__default"
+    [ -n "$__answer" ] && break
+    warn "a value is required"
+  done
+  printf -v "$__var" '%s' "$__answer"
+}
+
+ask_yes() { # ask_yes <prompt> [y|n]  -> 0 = yes
+  local __prompt="$1" __default="${2:-y}" __answer=""
+  if [ "$__default" = y ]; then __hint="Y/n"; else __hint="y/N"; fi
+  while :; do
+    printf '  %s [%s]: ' "$__prompt" "$__hint"
+    IFS= read -r __answer || __answer="$__default"
+    __answer="${__answer:-$__default}"
+    case "$__answer" in
+      y|Y|yes|YES) return 0 ;;
+      n|N|no|NO)   return 1 ;;
+      *) warn "answer y or n" ;;
+    esac
+  done
+}
+
+gen_password() {
+  LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32
+}
+
+backup_if_exists() { # backup_if_exists <file> — echoes the backup path, or nothing
+  local file="$1"
+  [ -f "$file" ] || return 0
+  local bak="$file.bak-$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -p "$file" "$bak"
+  printf '%s' "$bak"
+}
+
+# Read one value from an existing install so a re-run can offer it as the default
+# instead of replacing it. Both return "" (and succeed) when there is nothing to
+# read — a missing file or key is just "no existing value".
+env_get() { # env_get <file> <KEY>
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | tail -1
+}
+
+cfg_get() { # cfg_get <section> <key>
+  [ -f "$CONFIG_FILE" ] || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  node -e '
+    try {
+      const f = require(process.argv[1]);
+      const s = f.default || {};
+      const v = s[process.argv[2]] && s[process.argv[2]][process.argv[3]];
+      if (v !== undefined && v !== null) process.stdout.write(String(v));
+    } catch (_) { /* no usable config */ }
+  ' "$CONFIG_FILE" "$1" "$2" 2>/dev/null || true
+}
+
+json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# ─── Preconditions ───────────────────────────────────────────────────────────
+step "Spore-Music setup"
+info "checkout: $ROOT"
+
+[ -f "$ROOT/server/index.js" ] || die "run this from a checkout of the repository (server/index.js not found)"
+
+OS_NAME="this machine"
+if [ -r /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  OS_NAME="${PRETTY_NAME:-$OS_NAME}"
+fi
+info "host:     $OS_NAME"
+
+HAS_SYSTEMD=no
+[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && HAS_SYSTEMD=yes
+
+HAS_DOCKER=no
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  HAS_DOCKER=yes
+fi
+
+# ─── Which shape? ────────────────────────────────────────────────────────────
+step "How should this install run?"
+
+if [ "$HAS_DOCKER" = yes ]; then
+  info "1) Containers  — docker compose: app + web UI + PostgreSQL, one port"
+  dim  "                  nothing else to install on the host"
+  info "2) Direct      — Node and PostgreSQL on this machine, systemd for startup"
+  DEFAULT_MODE=1
+else
+  info "1) Direct      — Node and PostgreSQL on this machine, systemd for startup"
+  info "2) Containers  — install Docker first; this machine has no 'docker compose'"
+  DEFAULT_MODE=1
+fi
+ask MODE_CHOICE "Choose 1 or 2" "$DEFAULT_MODE"
+
+if [ "$MODE_CHOICE" = 2 ] && [ "$HAS_DOCKER" = no ]; then
+  die "docker compose is not available. Install Docker (or Docker inside a Proxmox LXC — see docs/DOCKER.md) and re-run."
+fi
+if [ "$MODE_CHOICE" = 2 ]; then MODE=docker; else MODE=host; fi
+
+# Existing values, offered as defaults
+EX_ENV_PORT=""; EX_DB_NAME=""; EX_DB_USER=""; EX_DB_PASS=""
+EX_MUSIC=""; EX_AUDIOBOOKS=""; EX_PODCASTS=""
+if [ "$MODE" = docker ]; then
+  EX_ENV_PORT="$(env_get "$DOCKER_ENV" APP_PORT)"
+  EX_DB_NAME="$(env_get "$DOCKER_ENV" PG_DATABASE)"
+  EX_DB_USER="$(env_get "$DOCKER_ENV" PG_USER)"
+  EX_DB_PASS="$(env_get "$DOCKER_ENV" PG_PASSWORD)"
+  EX_MUSIC="$(env_get "$DOCKER_ENV" MUSIC_PATH)"
+  EX_AUDIOBOOKS="$(env_get "$DOCKER_ENV" AUDIOBOOK_PATH)"
+  EX_PODCASTS="$(env_get "$DOCKER_ENV" PODCAST_PATH)"
+else
+  EX_ENV_PORT="$(cfg_get server port)"
+  EX_DB_NAME="$(cfg_get database name)"
+  EX_DB_USER="$(cfg_get database user)"
+  EX_DB_PASS="$(cfg_get database password)"
+  EX_MUSIC="$(cfg_get library musicPath)"
+  EX_AUDIOBOOKS="$(cfg_get library audiobookPath)"
+  EX_PODCASTS="$(cfg_get library podcastPath)"
+fi
+if [ -n "$EX_DB_PASS" ]; then
+  dim "Found an existing install — its values are offered as the defaults."
+fi
+
+# ─── Where the libraries live ────────────────────────────────────────────────
+step "Where your media lives"
+info "One folder per library. Missing folders are created; the scans only read"
+info "them (the filesystem is the source of truth — see README)."
+if [ "$MODE" = docker ]; then
+  ask MUSIC_PATH "Music library (host path)" "${EX_MUSIC:-./library/music}"
+  ask AUDIOBOOK_PATH "Audiobook library (host path)" "${EX_AUDIOBOOKS:-./library/audiobooks}"
+  ask PODCAST_PATH "Podcast library (host path)" "${EX_PODCASTS:-./library/podcasts}"
+else
+  ask MUSIC_PATH "Music library" "${EX_MUSIC:-/srv/spore-music/library/music}"
+  ask AUDIOBOOK_PATH "Audiobook library" "${EX_AUDIOBOOKS:-/srv/spore-music/library/audiobooks}"
+  ask PODCAST_PATH "Podcast library" "${EX_PODCASTS:-/srv/spore-music/library/podcasts}"
+fi
+
+# ─── Port ────────────────────────────────────────────────────────────────────
+step "Network"
+if [ "$MODE" = docker ]; then
+  ask APP_PORT "Port for the web UI" "${EX_ENV_PORT:-8080}"
+else
+  ask APP_PORT "Port for the API (the UI is served by your web server)" "${EX_ENV_PORT:-4071}"
+fi
+
+# ─── Database ────────────────────────────────────────────────────────────────
+step "Database"
+if [ "$MODE" = docker ]; then
+  dim "PostgreSQL runs in the stack; these create its role and database."
+fi
+ask DB_NAME "Database name" "${EX_DB_NAME:-spore_music}"
+ask DB_USER "Database user" "${EX_DB_USER:-admin}"
+
+if [ -n "$EX_DB_PASS" ]; then
+  info "An existing database password was found for this install."
+  if ask_yes "Keep it" y; then DB_PASS="$EX_DB_PASS"; else DB_PASS=""; fi
+fi
+if [ -z "${DB_PASS:-}" ]; then
+  info "Generate a strong password? There is no default, and the server will not"
+  info "connect without one."
+  if ask_yes "Generate one" y; then
+    DB_PASS="$(gen_password)"
+    dim "generated: $DB_PASS   (written to the config file — keep that file private)"
+  else
+    ask DB_PASS "Database password" ""
+  fi
+fi
+
+# ─── Docker install ──────────────────────────────────────────────────────────
+if [ "$MODE" = docker ]; then
+  step "Creating the library directories"
+  # compose resolves a relative path against docker/, so create it there rather
+  # than letting Docker create a root-owned directory on first mount.
+  for dir in "$MUSIC_PATH" "$AUDIOBOOK_PATH" "$PODCAST_PATH"; do
+    case "$dir" in
+      /*) target="$dir" ;;
+      *)  target="$ROOT/docker/$dir" ;;
+    esac
+    if [ -d "$target" ]; then good "$dir"; else
+      if mkdir -p "$target" 2>/dev/null; then good "$dir (created)"; else warn "cannot create $dir — create it yourself"; fi
+    fi
+  done
+
+  step "Writing docker/.env"
+  BAK="$(backup_if_exists "$DOCKER_ENV")"
+  [ -n "$BAK" ] && dim "previous file saved to ${BAK#"$ROOT"/}"
+
+  cat > "$DOCKER_ENV" <<EOF
+# Spore-Music — container install.
+#
+# This is the ONLY configuration file for this install: docker compose reads it
+# both to fill in compose.yaml and to set the environment inside the containers.
+# config/spore-music.config.json is not used here.
+#
+# Written by ./setup on $(date -u +%Y-%m-%d). Re-run ./setup to change it.
+
+# ── Database ──────────────────────────────────────────────────────────────
+PG_DATABASE=$DB_NAME
+PG_USER=$DB_USER
+PG_PASSWORD=$DB_PASS
+
+# ── Host port (the web container is the only published port) ──────────────
+APP_PORT=$APP_PORT
+
+# ── Libraries ─────────────────────────────────────────────────────────────
+MUSIC_PATH=$MUSIC_PATH
+AUDIOBOOK_PATH=$AUDIOBOOK_PATH
+PODCAST_PATH=$PODCAST_PATH
+
+# ── File ownership (files the app writes belong to this uid:gid) ──────────
+PUID=$(id -u)
+PGID=$(id -g)
+EOF
+  chmod 600 "$DOCKER_ENV"
+  good "docker/.env (mode 600)"
+
+  step "Building and starting the stack"
+  info "docker compose up -d --build — the first build takes a few minutes."
+  ( cd "$ROOT/docker" && docker compose up -d --build )
+
+  step "Waiting for the API to answer"
+  READY=no
+  if command -v curl >/dev/null 2>&1; then
+    for _ in $(seq 1 60); do
+      if curl -sf "http://localhost:$APP_PORT/api/health" >/dev/null 2>&1; then
+        READY=yes
+        break
+      fi
+      sleep 3
+    done
+  else
+    dim "curl is not installed, so readiness is not checked from here"
+  fi
+
+  step "Done"
+  HOST_SHOW="localhost"
+  if [ "$READY" = yes ]; then good "the stack is up"; else
+    warn "no health response yet — give it another moment, then:"
+    dim  "cd docker && docker compose logs -f server"
+  fi
+  info ""
+  info "  Open:      http://$HOST_SHOW:$APP_PORT"
+  info "  First-run: the site asks for the setup token printed by the server"
+  dim  "             cd docker && docker compose logs server | grep -i 'setup token'"
+  info "  Edit:      docker/.env, then: cd docker && docker compose up -d"
+  info "  Libraries: scan them from Settings → Library"
+  exit 0
+fi
+
+# ─── Direct install ──────────────────────────────────────────────────────────
+step "Checking what a direct install needs"
+command -v node >/dev/null 2>&1 || die "Node.js is required (20.19+). Install it, then re-run."
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+[ "$NODE_MAJOR" -ge 20 ] || die "Node.js 20.19 or newer is required (found $(node -v))"
+good "node $(node -v)"
+command -v npm >/dev/null 2>&1 || die "npm is required (it ships with Node.js)."
+good "npm $(npm -v)"
+command -v psql >/dev/null 2>&1 || warn "psql not found — you will have to create the database by hand"
+
+step "Creating the library directories"
+for dir in "$MUSIC_PATH" "$AUDIOBOOK_PATH" "$PODCAST_PATH"; do
+  if [ -d "$dir" ]; then good "$dir"; else
+    if mkdir -p "$dir" 2>/dev/null; then good "$dir (created)"; else warn "cannot create $dir — create it yourself"; fi
+  fi
+done
+
+step "Database"
+if command -v psql >/dev/null 2>&1; then
+  if PGPASSWORD="$DB_PASS" psql -h localhost -U "$DB_USER" -d "$DB_NAME" -tAc 'select 1' >/dev/null 2>&1; then
+    good "connects with the existing credentials"
+  elif ask_yes "Create the role '$DB_USER' and database '$DB_NAME' now (uses sudo)?" y; then
+    SQL="CREATE ROLE \"$DB_USER\" LOGIN PASSWORD '$DB_PASS';
+CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_USER\";"
+    if command -v sudo >/dev/null 2>&1; then
+      if printf '%s\n' "$SQL" | sudo -u postgres psql -v ON_ERROR_STOP=0 >/dev/null 2>&1; then
+        good "role and database ready (a pre-existing role or database is left alone)"
+      else
+        warn "could not create them — create the role and database yourself:"
+        printf '%s\n' "$SQL" | sed 's/^/      /'
+      fi
+    else
+      warn "sudo is not available — run this as a postgres superuser:"
+      printf '%s\n' "$SQL" | sed 's/^/      /'
+    fi
+  fi
+fi
+
+step "Writing config/spore-music.config.json"
+mkdir -p "$ROOT/config"
+BAK="$(backup_if_exists "$CONFIG_FILE")"
+[ -n "$BAK" ] && dim "previous file saved to ${BAK#"$ROOT"/}"
+
+cat > "$CONFIG_FILE" <<EOF
+{
+  "_comment": "This install's settings. Written by ./setup on $(date -u +%Y-%m-%d). Environment variables override any value here.",
+
+  "default": {
+    "server": {
+      "port": $APP_PORT,
+      "corsOrigin": "",
+      "trustedProxies": [],
+      "siteName": ""
+    },
+    "session": {
+      "secret": "",
+      "expireHours": 72
+    },
+    "database": {
+      "host": "localhost",
+      "port": 5432,
+      "name": "$(json_escape "$DB_NAME")",
+      "user": "$(json_escape "$DB_USER")",
+      "password": "$(json_escape "$DB_PASS")"
+    },
+    "library": {
+      "musicPath": "$(json_escape "$MUSIC_PATH")",
+      "audiobookPath": "$(json_escape "$AUDIOBOOK_PATH")",
+      "podcastPath": "$(json_escape "$PODCAST_PATH")",
+      "scanBatchSize": 50
+    },
+    "storage": {
+      "dataDir": "",
+      "logDir": ""
+    }
+  },
+
+  "development": {
+    "library": {
+      "musicPath": "$(json_escape "$MUSIC_PATH")",
+      "audiobookPath": "$(json_escape "$AUDIOBOOK_PATH")",
+      "podcastPath": "$(json_escape "$PODCAST_PATH")"
+    }
+  },
+
+  "production": {}
+}
+EOF
+chmod 600 "$CONFIG_FILE"
+good "config/spore-music.config.json (mode 600)"
+
+step "Installing dependencies"
+( cd "$ROOT/server" && npm ci --omit=dev >/dev/null )
+good "server dependencies"
+( cd "$ROOT/client" && npm ci >/dev/null )
+good "client dependencies"
+
+step "Applying the database schema"
+( cd "$ROOT/server" && NODE_ENV=production node db/migrate.js )
+
+step "Building the web client"
+( cd "$ROOT/client" && npm run build >/dev/null )
+good "client built → client/dist"
+
+step "Done"
+info ""
+info "  Start the API:   cd server && NODE_ENV=production npm start"
+info "  Serve the UI:    copy client/dist where your web server expects it"
+info "                   (deploy/nginx/site.conf is a ready example)"
+info "  First-run:       open the site and enter the setup token printed above"
+dim  "                   (it was logged at startup; the token dies once setup completes)"
+if [ "$HAS_SYSTEMD" = yes ]; then
+  info ""
+  info "  Run it as a service: deploy/systemd/spore-music.service"
+  dim  "see docs/INSTALL.md §8 for the unit, the EnvironmentFile and the user"
+fi
+info ""
+info "  Everything that was configured lives in config/spore-music.config.json."
+info "  Edit that file, then restart the server."

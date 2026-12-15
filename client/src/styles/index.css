@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent2: #93d2bd;
+  --color-dark: #066176;
+  --color-accent1: #099396;
+  --color-warn: #f3702a;
+  --color-surface1: #ead4ab;
+  --color-light: #fbfedf;
+  --color-danger: #e04237;
+  --color-surface2: #d4c9a8;
+}
+
+.theme-dark {
+  --color-accent2: #5a9e8a;
+  --color-dark: #0f172a;
+  --color-accent1: #2dd4bf;
+  --color-warn: #f3702a;
+  --color-surface1: #1e293b;
+  --color-light: #020617;
+  --color-danger: #ef4444;
+  --color-surface2: #3d322a;
+}
+
+/* Override text colors in dark mode — 
+   dark/surface1 are used as bg colors in the light theme 
+   but need to be light text colors in dark mode */
+.theme-dark .text-dark { color: #e2e8f0; }
+.theme-dark .text-surface1 { color: #cbd5e1; }
+.theme-dark .text-accent2 { color: #5a9e8a; }
+.theme-dark .text-accent1 { color: #2dd4bf; }
+.theme-dark .text-danger { color: #ef4444; }
+.theme-dark .text-warn { color: #f3702a; }
+.theme-dark .text-light { color: var(--color-light); }
+.theme-dark .text-surface2 { color: #b8a88c; }
+
+/* Sidebar active state text */
+.theme-dark .bg-accent1\/30 { background-color: rgba(45, 212, 191, 0.3); }
+
+/* Hover states — overrides for dark mode where variables resolve to dark-on-dark */
+.theme-dark .hover\:text-dark:hover { color: #e2e8f0; }
+
+/* ── Shared component classes ────────────────────────────────
+   Consolidated from repeated Tailwind class strings.
+   Note: classes that inline text-* utilities need a
+   .theme-dark .sm-* companion override below — the element no
+   longer carries the raw text-* class, so the base overrides
+   above stop matching. */
+
+/* Modals */
+.sm-modal-overlay {
+  @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50;
+}
+.sm-modal-card {
+  @apply bg-light rounded-2xl p-6 shadow-2xl max-w-sm w-full mx-4;
+}
+.sm-modal-card-bordered {
+  @apply bg-surface1 rounded-2xl p-6 w-80 shadow-xl border-2 border-accent2;
+}
+.sm-modal-card-lg {
+  @apply bg-surface1 rounded-2xl w-full max-w-md shadow-xl border-2 border-accent2 max-h-[90vh] flex flex-col;
+}
+
+/* Buttons */
+.sm-btn-primary {
+  @apply flex items-center gap-2 px-4 py-2 rounded-xl bg-accent1 text-light text-sm font-bold hover:bg-dark transition-colors disabled:opacity-50;
+}
+.sm-btn-primary-lg {
+  @apply flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent1 text-light font-bold text-sm hover:bg-dark transition-colors shadow-md;
+}
+.sm-btn-block {
+  @apply w-full py-3 rounded-xl bg-accent1 text-light font-bold hover:bg-dark transition-colors disabled:opacity-50;
+}
+.sm-btn-secondary {
+  @apply px-4 py-2 rounded-xl border border-accent2 text-accent1 font-bold text-sm hover:bg-accent1/10 transition-colors;
+}
+.sm-btn-secondary-solid {
+  @apply px-4 py-2 rounded-xl bg-accent2 text-dark text-sm font-semibold hover:bg-accent1 hover:text-light transition-colors;
+}
+.sm-btn-danger {
+  @apply px-4 py-2 rounded-xl bg-danger text-light font-bold text-sm hover:bg-danger/80 transition-colors;
+}
+.sm-btn-danger-outline {
+  @apply rounded-xl bg-danger/10 border border-danger text-danger text-sm font-semibold;
+}
+.sm-btn-danger-soft {
+  @apply rounded-xl bg-danger/10 text-danger font-bold text-sm border border-danger/30 hover:bg-danger/20 transition-colors;
+}
+
+/* Page scaffolding */
+.sm-page {
+  @apply h-full overflow-y-auto;
+}
+.sm-loading {
+  @apply flex items-center justify-center h-full text-accent1 text-sm animate-pulse;
+}
+.sm-error-state {
+  @apply flex flex-col items-center justify-center h-full gap-4;
+}
+.sm-breadcrumb {
+  @apply text-sm font-semibold text-accent1 mb-4;
+}
+.sm-heading {
+  @apply text-lg font-bold text-dark;
+}
+
+/* Tiles */
+.sm-tile {
+  @apply aspect-square rounded-2xl transition-transform hover:scale-[1.03] active:scale-[0.97] shadow-md relative overflow-hidden bg-cover bg-center;
+}
+.sm-tile-bar-top {
+  @apply absolute top-0 left-0 right-0 bg-black/70 rounded-t-2xl px-2 py-1.5;
+}
+.sm-tile-bar-top-lg {
+  @apply absolute top-0 left-0 right-0 bg-black/70 rounded-t-2xl px-2 py-2;
+}
+.sm-tile-bar-bottom {
+  @apply absolute bottom-0 left-0 right-0 bg-black/70 rounded-b-2xl px-2 py-1.5 flex items-center;
+}
+.sm-tile-label {
+  @apply text-sm font-bold text-white drop-shadow-sm leading-tight text-left break-words;
+}
+.sm-skeleton {
+  @apply aspect-square rounded-2xl bg-accent2/20 animate-pulse;
+}
+
+/* Small icon button shell — colors stay inline (dark-mode safe) */
+.sm-icon-btn {
+  @apply p-1.5 rounded-lg transition-colors shrink-0;
+}
+
+/* Error banner */
+.sm-alert {
+  @apply bg-danger/10 border border-danger/30 text-danger;
+}
+
+/* Inputs */
+.sm-input {
+  @apply w-full px-3 py-2 text-sm rounded-lg border border-accent2 bg-light text-dark placeholder-accent1/40 outline-none focus:border-accent1;
+}
+.sm-input-lg {
+  @apply w-full px-4 py-3 rounded-xl bg-light text-dark border-2 border-accent2 focus:border-accent1 focus:outline-none transition-colors;
+}
+
+/* Layout misc */
+.sm-cover-card {
+  @apply hidden md:block md:w-80 lg:w-96 shrink-0;
+}
+.sm-row-meta {
+  @apply text-xs text-accent1/60 shrink-0 font-mono;
+}
+.sm-two-col {
+  @apply flex flex-col md:flex-row gap-6 md:gap-8;
+}
+
+/* Range sliders (volume, visualizer dials). The accent thumb reads on both
+   themes because accent1 is teal in light mode and bright teal in dark. */
+.sm-range {
+  @apply w-full h-1.5 rounded-full appearance-none cursor-pointer bg-accent1/20
+         [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4
+         [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent1
+         [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full
+         [&::-moz-range-thumb]:bg-accent1 [&::-moz-range-thumb]:border-none;
+}
+
+/* ── Dark-mode companions for sm-* classes that inline text-* ── */
+.theme-dark .sm-heading { color: #e2e8f0; }
+.theme-dark .sm-btn-secondary-solid { color: #e2e8f0; }
+.theme-dark .sm-input { color: #e2e8f0; }
+.theme-dark .sm-input-lg { color: #e2e8f0; }

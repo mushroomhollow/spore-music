@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="retro_mint">#93D2BD</color>
+    <color name="retro_navy">#066176</color>
+    <color name="retro_teal">#099396</color>
+    <color name="retro_orange">#F3702A</color>
+    <color name="retro_cream">#EAD4AB</color>
+    <color name="retro_white">#FBFEDF</color>
+    <color name="retro_red">#E04237</color>
+</resources>

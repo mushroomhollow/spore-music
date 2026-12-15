@@ -1,0 +1,10 @@
+# Built APKs land here as spore-music-v<version>.apk — see docs/BUILD-APK.md.
+#
+# This directory is bind-mounted into the web container (docker/compose.yaml), so
+# an APK built after the image was built is still served, and it is served in a
+# source install too (Vite copies client/public/ into the bundle). It exists in
+# the repository because Docker creates a *missing* bind-mount source as root,
+# and then the builder — which runs as PUID — could not write into it.
+#
+# The APK files themselves are gitignored: they are build artifacts, signed with
+# a key that belongs to whoever built them.
