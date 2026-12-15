@@ -450,8 +450,30 @@ class OfflineDownloader(context: Context, private val dao: DownloadDao) {
 
     /** Record that a local track started playing (recently-played feed). */
     suspend fun recordPlay(track: LocalTrack, artistName: String, albumName: String) {
-        dao.upsertPlayHistory(PlayHistoryEntity(trackId = track.trackId, title = track.title, artistName = artistName, albumName = albumName))
+        val now = System.currentTimeMillis()
+        // Bump an existing row rather than replacing it: a replace would reset the
+        // count to 1 and "most played" would never see a second play.
+        val bumped = dao.bumpPlayCount(track.trackId, now)
+        if (bumped == 0) {
+            dao.upsertPlayHistory(
+                PlayHistoryEntity(
+                    trackId = track.trackId,
+                    title = track.title,
+                    artistName = artistName,
+                    albumName = albumName,
+                    playedAt = now
+                )
+            )
+        }
     }
+
+    /** Plays per artist, for the local "Most played" sort. */
+    suspend fun getLocalArtistPlayCounts(): Map<String, Int> =
+        dao.getArtistPlayCounts().associate { it.artistName to it.plays }
+
+    /** Latest download per artist, for the local "Recently added" sort. */
+    suspend fun getLocalArtistLatestDownload(): Map<String, Long> =
+        dao.getArtistLatestDownload().associate { it.artistName to it.at }
 
     fun getRecentPlays(limit: Int = 8): List<PlayHistoryEntity> =
         kotlinx.coroutines.runBlocking { dao.getRecentPlays(limit) }

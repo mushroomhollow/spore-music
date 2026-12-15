@@ -111,8 +111,16 @@ data class PlayHistoryEntity(
     val title: String,
     val artistName: String,
     val albumName: String,
-    val playedAt: Long = System.currentTimeMillis()
+    val playedAt: Long = System.currentTimeMillis(),
+    /** Times this track has been played on this device. Recency alone cannot rank. */
+    val playCount: Int = 1
 )
+
+/** One artist's total plays, for the local "Most played" sort. */
+data class ArtistPlayCount(val artistName: String, val plays: Int)
+
+/** One artist's most recent download, for the local "Recently added" sort. */
+data class ArtistDownload(val artistName: String, val at: Long)
 
 // ── DAO ─────────────────────────────────────────────────────
 
@@ -305,6 +313,15 @@ interface DownloadDao {
     @Query("SELECT * FROM play_history ORDER BY playedAt DESC LIMIT :limit")
     suspend fun getRecentPlays(limit: Int): List<PlayHistoryEntity>
 
+    @Query("UPDATE play_history SET playedAt = :now, playCount = playCount + 1 WHERE trackId = :trackId")
+    suspend fun bumpPlayCount(trackId: String, now: Long): Int
+
+    @Query("SELECT artistName, COALESCE(SUM(playCount), 0) AS plays FROM play_history GROUP BY artistName")
+    suspend fun getArtistPlayCounts(): List<ArtistPlayCount>
+
+    @Query("SELECT artistName, MAX(downloadedAt) AS at FROM downloaded_tracks GROUP BY artistName")
+    suspend fun getArtistLatestDownload(): List<ArtistDownload>
+
     /** Reactive flows for UI observation */
 
     @Query("SELECT * FROM downloaded_tracks ORDER BY artistName, albumTitle, discNumber, trackNumber")
@@ -324,7 +341,7 @@ interface DownloadDao {
         FavoriteItemEntity::class,
         PlayHistoryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class DownloadDatabase : RoomDatabase() {
@@ -405,6 +422,17 @@ abstract class DownloadDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 → v6 adds playCount to play history. ADDITIVE: an existing download
+         * library must survive, and fallbackToDestructiveMigration() would wipe it.
+         * Existing rows start at 1 — each one records at least one play.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE play_history ADD COLUMN playCount INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): DownloadDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -412,7 +440,7 @@ abstract class DownloadDatabase : RoomDatabase() {
                     DownloadDatabase::class.java,
                     "music_downloads.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration()
                     .build().also { INSTANCE = it }
             }

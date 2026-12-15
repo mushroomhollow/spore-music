@@ -46,6 +46,34 @@ private enum class LocalSubTab(val label: String) {
     Dashboard("Dashboard"), AllArtists("All Artists"), Playlists("Playlists")
 }
 
+/** The local artist sorts: name is the downloader's own order; the rest need a lookup. */
+private val LOCAL_SORTS = listOf(
+    "name" to "Name",
+    "recent" to "Recently added",
+    "played" to "Most played",
+    "random" to "Random"
+)
+
+/** A small menu that names the current choice. Mirrors the one on the Music tab. */
+@Composable
+private fun MenuChipLocal(label: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.height(32.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
+            }
+        }
+    }
+}
+
 private data class LocalNav(
     val artist: OfflineDownloader.LocalArtist? = null,
     val album: OfflineDownloader.LocalAlbum? = null
@@ -560,7 +588,80 @@ private fun MusicContent(
         }
         return
     }
+
+    // Sorting is local because the data is: these artists exist only as files on this
+    // device, so there is no server to order them. No filter either — a local artist
+    // is only here because its files are, so "no playable tracks" cannot happen.
+    var sortKey by remember { mutableStateOf("name") }
+    var artistPlays by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var artistAddedAt by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var randomOrder by remember { mutableStateOf<List<String>?>(null) }
+
+    LaunchedEffect(sortKey) {
+        when (sortKey) {
+            "played" -> artistPlays = downloader.getLocalArtistPlayCounts()
+            "recent" -> artistAddedAt = downloader.getLocalArtistLatestDownload()
+            // One shuffle per selection, not per recomposition: reshuffling on every
+            // scroll tick would make the list jump under the finger.
+            "random" -> randomOrder = library.map { it.name }.shuffled()
+        }
+    }
+
+    val shownArtists = when (sortKey) {
+        "recent" -> library.sortedByDescending { artistAddedAt[it.name] ?: 0L }
+        "played" -> library.sortedByDescending { artistPlays[it.name] ?: 0 }
+        "random" -> randomOrder?.let { ids -> library.sortedBy { ids.indexOf(it.name) } } ?: library
+        else -> library
+    }
+
+    // Play and Shuffle walk the list in the order it is shown.
+    val playAllDownloads: (Boolean) -> Unit = { shuffle ->
+        val all = shownArtists.flatMap { a -> a.albums.flatMap { al -> al.tracks.map { t -> Triple(a, al, t) } } }
+        val ordered = if (shuffle) all.shuffled() else all
+        if (ordered.isNotEmpty()) {
+            player.playQueue(
+                ordered.map { it.third.file.toURI().toString() },
+                ordered.map { it.third.trackId },
+                ordered.map { it.third.title },
+                ordered.map { it.first.name },
+                0, 0
+            )
+            val first = ordered.first()
+            scope.launch { downloader.recordPlay(first.third, first.first.name, first.second.name) }
+        }
+    }
+
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!isSearching && currentArtist == null) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MenuChipLocal(
+                        label = LOCAL_SORTS.firstOrNull { it.first == sortKey }?.second ?: "Name",
+                        options = LOCAL_SORTS,
+                        onSelect = { sortKey = it }
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    FilledTonalButton(
+                        onClick = { playAllDownloads(false) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play all downloads in this order")
+                    }
+                    OutlinedButton(
+                        onClick = { playAllDownloads(true) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Icon(Icons.Default.Shuffle, contentDescription = "Shuffle all downloads")
+                    }
+                }
+            }
+        }
         if (isSearching) {
             val sr = searchResults ?: Pair(Triple(emptyList(), emptyList(), emptyList()), emptyList())
             val (srArtists, srAlbums, srTracks) = sr.first
@@ -595,7 +696,7 @@ private fun MusicContent(
                 item { Text("No local results for \"$searchQuery\"", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 32.dp)) }
             }
         } else if (currentArtist == null) {
-            items(library, key = { it.name }) { artist ->
+            items(shownArtists, key = { it.name }) { artist ->
                 ArtistLocalRow(artist = artist, onClick = { onNavChange(LocalNav(artist = artist)) }, onDelete = { onDeleteDialog(DeleteTarget("Artist", "Delete all ${artist.albums.sumOf { it.tracks.size }} tracks for \"${artist.name}\"?", { downloader.deleteLocalArtist(artist) })) })
             }
         } else if (currentAlbum == null) {
