@@ -250,7 +250,7 @@ fun LocalScreen() {
         if (selectedTab == LocalTab.Music && library.isNotEmpty() && !isSearching) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { nav = LocalNav() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp), modifier = Modifier.height(32.dp)) {
-                    Text("Artists", fontWeight = if (currentArtist == null) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.labelLarge)
+                    Text("All Artists", fontWeight = if (currentArtist == null) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.labelLarge)
                 }
                 if (currentArtist != null) {
                     Text(">", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), style = MaterialTheme.typography.labelLarge)

@@ -127,7 +127,7 @@ fun MusicTab(
             modifier = Modifier.height(32.dp)
         ) {
             Text(
-                "Music",
+                "All Artists",
                 fontWeight = if (musicNav.artist == null) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.labelLarge
             )
@@ -215,10 +215,9 @@ private fun ArtistListView(
         if (errorMessage != null) {
             item { Text("Error: $errorMessage", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 16.dp)) }
         }
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Artists", style = MaterialTheme.typography.headlineMedium)
-        }
+        // The breadcrumb names this list, as it does on the local tab — a heading
+        // here would print "All Artists" twice in a row.
+        item { Spacer(modifier = Modifier.height(8.dp)) }
         items(artistsWithFiles) { artist ->
             ArtistTile(artist, repository, onArtistClick)
         }
