@@ -106,7 +106,11 @@ router.get('/queue', requireSession, async (req, res) => {
     const shuffle = ['1', 'true', 'yes'].includes(String(req.query.shuffle || '').toLowerCase());
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || QUEUE_MAX, 1), QUEUE_MAX);
 
-    const playable = 'COUNT(t2.id) FILTER (WHERE t2.relative_path IS NOT NULL)';
+    // Aliases inside the CTE are spelled out (alb / trk) rather than t2/al: the shipped
+    // version of this query joined `tracks t2` but filtered on `t.album_id`, a table that
+    // is not in scope there, and every call returned 500. One alias per scope, named so a
+    // cross-scope reference is obvious rather than plausible.
+    const playable = 'COUNT(trk.id) FILTER (WHERE trk.relative_path IS NOT NULL)';
     const having =
       filter === 'no_audio' ? `HAVING ${playable} = 0` :
       filter === 'has_audio' ? `HAVING ${playable} > 0` : '';
@@ -124,18 +128,18 @@ router.get('/queue', requireSession, async (req, res) => {
     const result = await pool.query(
       `WITH artists_ranked AS (
          SELECT a.id, a.name,
-                CAST(COALESCE(MAX(al.year), 0) AS integer) AS latest_release,
-                CAST(COALESCE(MAX(pc.plays), 0) AS integer) AS play_count
+                CAST(COALESCE(MAX(alb.year), 0) AS integer) AS latest_release,
+                CAST(COALESCE(MAX(plays.plays), 0) AS integer) AS play_count
          FROM artists a
-         LEFT JOIN albums al ON al.artist_id = a.id
-         LEFT JOIN tracks t2 ON t.album_id = al.id
+         LEFT JOIN albums alb ON alb.artist_id = a.id
+         LEFT JOIN tracks trk ON trk.album_id = alb.id
          LEFT JOIN (
-                SELECT t3.artist_id, SUM(uph.play_count) AS plays
+                SELECT played.artist_id, SUM(uph.play_count) AS plays
                 FROM user_play_history uph
-                JOIN tracks t3 ON t3.id = uph.item_id AND uph.item_type = 'track'
+                JOIN tracks played ON played.id = uph.item_id AND uph.item_type = 'track'
                 WHERE uph.user_id = $1
-                GROUP BY t3.artist_id
-         ) pc ON pc.artist_id = a.id
+                GROUP BY played.artist_id
+         ) plays ON plays.artist_id = a.id
          GROUP BY a.id, a.name
          ${having}
        )
