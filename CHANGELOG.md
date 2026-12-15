@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.0.59] — 2026-12-15
+
+### Fixed
+
+- **The fail-fast message printed a command that cannot prompt.** A build with no
+  terminal stopped correctly — exit 4, in the first second — and then offered
+  `./scripts/build-apk.sh build` as the way to be asked. That is the host form of
+  the command, printed to an operator whose build was started by `docker compose
+  run -T`, where nothing inside the container has a terminal to ask on: following
+  it lands in the same failure with the same message. The message now prints the
+  host sequence in full, in the order it has to be typed — prompt, `export`, the
+  `-T builder build` run, `unset`.
+- **The `export` was missing, so the passphrase could not reach the container
+  even when it was typed.** Compose substitutes `${STORE_PASSWORD:-}` from the
+  process environment, and a variable set by `read` alone is not part of it —
+  `docker compose` passed an empty string and the build stopped in the same place
+  saying the same thing. The sequence exports the value before the run; the test
+  asserts that line and where it sits.
+- **The message no longer differs by environment.** It branched on
+  `/.dockerenv`, so one of the two branches was always the wrong advice, and
+  which one an operator saw depended on where the build ran rather than on what
+  they needed. One text, one sequence, host or container.
+
+### Tests
+
+- **`test-build-apk.sh` now passes on a bare clone.** The `-T builder`
+  assertion could only pass inside a container, because the host branch never
+  carried that command — which is exactly the defect it was written to catch,
+  reported against the wrong cause. It also checks the recipe in the source:
+  read → export → run → unset, in that order, with no environment branch, since
+  neither the order nor the other branch is visible in one run's output.
+- The throwaway keystore the test has always created is now documented as
+  deliberate: `build` only tests that the file exists before reaching the
+  passphrase, so no real key, JDK or SDK is involved and a fresh clone runs it.
+
+### Notes
+
+- No server file changed. `versionCode` is 61, so the next APK you build installs
+  over the one on your phone.
+
 ## [0.0.58] — 2026-12-15
 
 ### Fixed
