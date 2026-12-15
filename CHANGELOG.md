@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.0.60] — 2026-12-15
+
+### Fixed
+
+- **The runbook printed the sequence that fails, in three places.** §3.1 of
+  `docs/BUILD-APK.md` (both prompt blocks), the comment above the `builder`
+  service in `docker/compose.yaml`, and the "What you type" block in
+  `releases/0.0.58.md` showed `read -rsp` → `docker compose run` → `unset`
+  without `export STORE_PASSWORD`. Compose substitutes `${STORE_PASSWORD:-}`
+  from its own environment, so the container received an empty string and the
+  build stopped with the message that had just asked for the passphrase. All
+  three export it now; §3.1 says why, so the line is not dropped when the
+  sequence is retyped.
+
+### Docs
+
+- §3.1 says that a failed builder-image build is the image's failure, not the
+  APK's: step 4 cannot start until step 1 succeeds.
+- §3.1 gives a build's rough duration and what mid-build progress looks like —
+  Gradle prints a task line as it reaches each one, so arriving output is work
+  rather than noise.
+
+### Notes
+
+- No server file, Kotlin, resource or asset changed. `versionCode` is 62, so
+  the next APK you build installs over 61.
+
 ## [0.0.59] — 2026-12-15
 
 ### Fixed
