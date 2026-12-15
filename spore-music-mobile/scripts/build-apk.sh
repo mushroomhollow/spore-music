@@ -105,17 +105,25 @@ prompt_secret() {
   printf -v "$var" '%s' "$value"
 }
 
-# The message a build with no way to ask prints — at once. A build that waits for
-# a passphrase nothing can deliver is what "it hung" looks like from outside.
+# The message a build with no way to ask prints — at once. A build that starts
+# and then waits for a passphrase nothing can deliver is what "it hung" looks
+# like from outside.
+#
+# One message, not one per platform. The person reading this is holding a command
+# that cannot prompt, and the only place a terminal can still exist is the shell
+# they launched it from — so the instructions are that terminal's, in full, and
+# they are the same wherever this prints. A message that changed shape inside a
+# container would be right in one environment and wrong in the other, and which
+# one you got would depend on something you cannot see from the output.
+#
+# The four lines are a sequence, not a menu. `docker compose run -T` gives the
+# container no terminal on purpose — an allocated TTY takes the operator's
+# terminal over and leaves piped output showing nothing — so nothing inside can
+# ask, and the passphrase is typed on the host first. It is then *exported*,
+# because compose substitutes ${STORE_PASSWORD} from the environment: a variable
+# set by `read` alone is invisible to the compose process, and the next run would
+# fail in exactly this place for no visible reason.
 cannot_ask_for_passphrase() {
-  local recipe
-  if in_container; then
-    recipe="      read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
-      docker compose --profile build run --rm -T builder build
-      unset STORE_PASSWORD"
-  else
-    recipe="      ./scripts/build-apk.sh build        # from spore-music-mobile/"
-  fi
   die "no keystore passphrase, and this build was started without a terminal.
 
   $KEYSTORE signs this APK, and its passphrase is the one thing this script will
@@ -126,12 +134,15 @@ cannot_ask_for_passphrase() {
 
       STORE_PASSWORD='***' <the same command you just ran>
 
-  Or run it where it can ask. In the builder container that means asking on the
-  host, before docker starts, because \`docker compose run -T\` allocates no
-  terminal on purpose — an allocated TTY is what takes your terminal over and
-  leaves piped output showing nothing:
+  Or ask for it where a terminal still exists: on the host, before docker starts.
+  There is nothing inside the container to ask — \`-T\` allocates no terminal on
+  purpose — and compose passes STORE_PASSWORD in only if it is exported, so these
+  four lines are one sequence. From the directory holding your compose file:
 
-$recipe
+      read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+      export STORE_PASSWORD
+      docker compose --profile build run --rm -T builder build
+      unset STORE_PASSWORD
 
   --check, --compile and --json never ask: none of them needs the passphrase." 4
 }
