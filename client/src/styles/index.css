@@ -184,3 +184,7 @@
 .theme-dark .sm-btn-secondary-solid { color: #e2e8f0; }
 .theme-dark .sm-input { color: #e2e8f0; }
 .theme-dark .sm-input-lg { color: #e2e8f0; }
+/* A select built with @apply text-dark gets the colour inlined, so the
+   `.theme-dark .text-dark` rule above cannot match it — without this the control
+   renders #0f172a on #020617, which is dark on dark. */
+.theme-dark .sm-select { color: #e2e8f0; }

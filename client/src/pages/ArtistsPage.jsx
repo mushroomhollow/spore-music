@@ -21,6 +21,7 @@ export default function ArtistsPage({ onNavigate, user }) {
   const [sortBy, setSortBy] = useState('name');
   const [filterBy, setFilterBy] = useState('all');
   const [queueBusy, setQueueBusy] = useState(false);
+  const [queueError, setQueueError] = useState('');
 
   // With name order and no filter, artists with nothing playable sink to a "No Files"
   // block at the bottom — the server already ordered by name, so both sections stay
@@ -55,12 +56,16 @@ export default function ArtistsPage({ onNavigate, user }) {
   const playAllArtists = async (shuffle) => {
     if (queueBusy) return;
     setQueueBusy(true);
+    setQueueError('');
     try {
       const data = await fetchArtistQueue({ sort: sortBy, filter: filterBy, shuffle: shuffle ? 1 : 0 });
       const list = (data.tracks || []).filter(t => t.relative_path);
-      if (list.length > 0) player.play(list);
+      // Silence here is what made a failing request look like a dead button.
+      if (list.length === 0) setQueueError('Nothing to play in this list.');
+      else player.play(list);
     } catch (err) {
       console.error('Failed to build the artist queue:', err);
+      setQueueError('Could not build the queue — the server rejected the request.');
     } finally {
       setQueueBusy(false);
     }
@@ -167,6 +172,10 @@ export default function ArtistsPage({ onNavigate, user }) {
           </button>
         </div>
       </div>
+
+      {queueError && (
+        <p className="text-danger text-xs mb-3" role="status">{queueError}</p>
+      )}
 
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
         {artistsWithFiles.map(artist => (
