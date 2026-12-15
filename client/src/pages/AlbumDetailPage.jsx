@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Play, Plus, Trash2, Star } from 'lucide-react';
+import { ArrowLeft, Play, Plus, Trash2, Star, Shuffle } from 'lucide-react';
 import { fetchAlbum, fetchTracks, trackAlbumPlay, trackTrackPlay, deleteTrackFile, deleteAlbum, setAlbumFavorite, setTrackFavorite } from '../modules/library/api';
 import { usePlayer } from '../modules/player/PlayerContext';
 import PlaylistPickerModal from '../modules/library/PlaylistPickerModal';
@@ -64,6 +64,19 @@ export default function AlbumDetailPage({ albumId, onNavigate, playlists, refres
     if (available.length > 0) {
       player.play(available);
       trackAlbumPlay(albumId).then(() => refreshPlaylists?.()).catch(() => {});
+    }
+  };
+
+  const handleShufflePlay = async () => {
+    try {
+      // The server decides the order (shuffle=1); nothing here permutes.
+      const data = await fetchTracks({ album_id: albumId, shuffle: 1, limit: 500 });
+      const available = (data.tracks || []).filter(t => t.relative_path);
+      if (available.length === 0) return;
+      player.play(available);
+      trackAlbumPlay(albumId).then(() => refreshPlaylists?.()).catch(() => {});
+    } catch (err) {
+      console.error('Failed to fetch shuffled album tracks:', err);
     }
   };
 
@@ -212,14 +225,24 @@ export default function AlbumDetailPage({ albumId, onNavigate, playlists, refres
             </div>
           )}
 
-          {/* Play All */}
+          {/* Play All + Shuffle */}
           {tracks.length > 0 && (
-            <button
-              onClick={handlePlayAll}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm shadow-md mb-6 transition-colors bg-accent1 text-light hover:bg-dark"
-            >
-              <Play size={16} fill="currentColor" /> Play All
-            </button>
+            <div className="flex items-center gap-2 mb-6">
+              <button
+                onClick={handlePlayAll}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition-colors bg-accent1 text-light hover:bg-dark"
+              >
+                <Play size={16} fill="currentColor" /> Play All
+              </button>
+              <button
+                onClick={handleShufflePlay}
+                className="sm-shuffle-btn"
+                aria-label="Shuffle"
+                title="Shuffle"
+              >
+                <Shuffle size={20} />
+              </button>
+            </div>
           )}
 
           {/* Track list */}

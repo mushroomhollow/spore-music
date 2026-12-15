@@ -105,9 +105,11 @@ export default function PlaylistDetailPage({ playlistId, onNavigate, refreshPlay
           </button>
           <button
             onClick={handleShufflePlay}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent2 text-dark font-bold text-sm hover:bg-dark hover:text-surface1 transition-colors shadow-md"
+            className="sm-shuffle-btn"
+            aria-label="Shuffle"
+            title="Shuffle"
           >
-            <Shuffle size={16} /> Shuffle
+            <Shuffle size={20} />
           </button>
         </div>
       )}

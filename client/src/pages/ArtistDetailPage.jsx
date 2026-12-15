@@ -240,10 +240,11 @@ export default function ArtistDetailPage({ artistId, onNavigate, user }) {
         <button
           onClick={handleShufflePlay}
           disabled={shuffling}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-warn text-light font-bold text-sm hover:bg-dark transition-colors shadow-md disabled:opacity-50"
+          className="sm-shuffle-btn disabled:opacity-50"
+          aria-label="Shuffle"
+          title="Shuffle"
         >
-          <Shuffle size={16} />
-          {shuffling ? 'Loading...' : 'Shuffle Play'}
+          <Shuffle size={20} />
         </button>
         {isAdmin && (
           <button
