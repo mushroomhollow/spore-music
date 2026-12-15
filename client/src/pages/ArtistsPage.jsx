@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { fetchArtists, deleteArtist } from '../modules/library/api';
-import { Download } from 'lucide-react';
+import { fetchArtists, fetchArtistQueue, deleteArtist } from '../modules/library/api';
+import { Download, Play, Shuffle } from 'lucide-react';
+import { usePlayer } from '../modules/player/PlayerContext';
 import MediaTile from '../modules/library/MediaTile';
 import ConfirmDeleteModal from '../modules/library/ConfirmDeleteModal';
 
@@ -13,15 +14,26 @@ export default function ArtistsPage({ onNavigate, user }) {
   const [deletingArtist, setDeletingArtist] = useState(false);
   const sentinelRef = useRef(null);
   const isAdmin = user?.role === 'admin';
+  const player = usePlayer();
 
-  // Split artists into those with at least one file on disk (some track has a
-  // relative_path) and those with none — either every track lacks a
-  // relative_path or the artist has no tracks at all. No-file artists sink to
-  // a separate alphabetical section at the bottom labeled "No Files". The
-  // server already orders by name, so splitting preserves alphabetical order
-  // within each section.
-  const artistsWithFiles = artists.filter(a => (a.track_count || 0) - (a.missing_tracks || 0) > 0);
-  const artistsNoFiles = artists.filter(a => (a.track_count || 0) - (a.missing_tracks || 0) <= 0);
+  // Sort and filter are server-side: the list is paginated, so filtering it here
+  // would only ever filter the pages that happen to be loaded.
+  const [sortBy, setSortBy] = useState('name');
+  const [filterBy, setFilterBy] = useState('all');
+  const [queueBusy, setQueueBusy] = useState(false);
+
+  // With name order and no filter, artists with nothing playable sink to a "No Files"
+  // block at the bottom — the server already ordered by name, so both sections stay
+  // alphabetical. Any other sort or filter is one list: a two-section view would
+  // contradict "most played" or a random order, and "No Files" is what the filter is
+  // for now.
+  const splitView = sortBy === 'name' && filterBy === 'all';
+  const artistsWithFiles = splitView
+    ? artists.filter(a => (a.track_count || 0) - (a.missing_tracks || 0) > 0)
+    : artists;
+  const artistsNoFiles = splitView
+    ? artists.filter(a => (a.track_count || 0) - (a.missing_tracks || 0) <= 0)
+    : [];
 
   const handleDeleteArtist = async () => {
     if (!deleteArtistTarget) return;
@@ -38,14 +50,32 @@ export default function ArtistsPage({ onNavigate, user }) {
     }
   };
 
+  // ── Play / Shuffle: the whole list, in the order it is currently in ─────
+  // The server builds the queue, so nothing here reorders or re-filters it.
+  const playAllArtists = async (shuffle) => {
+    if (queueBusy) return;
+    setQueueBusy(true);
+    try {
+      const data = await fetchArtistQueue({ sort: sortBy, filter: filterBy, shuffle: shuffle ? 1 : 0 });
+      const list = (data.tracks || []).filter(t => t.relative_path);
+      if (list.length > 0) player.play(list);
+    } catch (err) {
+      console.error('Failed to build the artist queue:', err);
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
   // ── Load artists with pagination ─────────────────────
-  const loadArtists = useCallback(async (page) => {
-    if (loadingArtists || !hasMoreArtists) return;
+  const loadArtists = useCallback(async (page, { reset = false } = {}) => {
+    if (loadingArtists) return;
+    if (!reset && !hasMoreArtists) return;
     setLoadingArtists(true);
     try {
-      const data = await fetchArtists({ limit: 50, offset: page * 50 });
+      const data = await fetchArtists({ limit: 50, offset: page * 50, sort: sortBy, filter: filterBy });
       const list = data.artists || data || [];
-      if (list.length < 50) setHasMoreArtists(false);
+      const total = typeof data.total === 'number' ? data.total : null;
+      if (list.length < 50 || (total != null && page * 50 + list.length >= total)) setHasMoreArtists(false);
       setArtists(prev => (page === 0 ? list : [...prev, ...list]));
       setArtistPage(page);
     } catch {
@@ -55,9 +85,13 @@ export default function ArtistsPage({ onNavigate, user }) {
     }
   }, [loadingArtists, hasMoreArtists]);
 
+  // A new sort or filter is a different list: start again at page zero.
   useEffect(() => {
-    loadArtists(0);
-  }, []);
+    setHasMoreArtists(true);
+    loadArtists(0, { reset: true });
+    // loadArtists changes identity with sortBy/filterBy; this is the intended trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortBy, filterBy]);
 
   // ── Infinite scroll via IntersectionObserver ─────────
   useEffect(() => {
@@ -79,8 +113,49 @@ export default function ArtistsPage({ onNavigate, user }) {
 
   return (
     <div className="sm-page">
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="sm-heading">Artists</h2>
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <select
+            value={filterBy}
+            onChange={e => setFilterBy(e.target.value)}
+            title="Filter artists"
+            className="px-3 py-1.5 rounded-lg bg-light border-2 border-accent2/50 focus:border-accent1 focus:outline-none text-xs text-dark transition-colors cursor-pointer"
+          >
+            <option value="all">All artists</option>
+            <option value="has_audio">With playable tracks</option>
+            <option value="no_audio">No playable tracks</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+            title="Sort artists"
+            className="px-3 py-1.5 rounded-lg bg-light border-2 border-accent2/50 focus:border-accent1 focus:outline-none text-xs text-dark transition-colors cursor-pointer"
+          >
+            <option value="name">Name (A–Z)</option>
+            <option value="releases">Newest release first</option>
+            <option value="plays">Most played</option>
+            <option value="random">Random</option>
+          </select>
+          <button
+            onClick={() => playAllArtists(false)}
+            disabled={queueBusy}
+            className="sm-play-btn"
+            aria-label="Play all artists in this order"
+            title="Play all artists in this order"
+          >
+            <Play size={20} fill="currentColor" />
+          </button>
+          <button
+            onClick={() => playAllArtists(true)}
+            disabled={queueBusy}
+            className="sm-shuffle-btn"
+            aria-label="Shuffle all artists"
+            title="Shuffle all artists"
+          >
+            <Shuffle size={20} />
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">

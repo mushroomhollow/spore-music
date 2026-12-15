@@ -230,9 +230,11 @@ export default function AlbumDetailPage({ albumId, onNavigate, playlists, refres
             <div className="flex items-center gap-2 mb-6">
               <button
                 onClick={handlePlayAll}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition-colors bg-accent1 text-light hover:bg-dark"
+                className="sm-play-btn"
+                aria-label="Play this album"
+                title="Play this album"
               >
-                <Play size={16} fill="currentColor" /> Play All
+                <Play size={20} fill="currentColor" />
               </button>
               <button
                 onClick={handleShufflePlay}

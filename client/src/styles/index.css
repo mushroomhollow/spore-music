@@ -68,10 +68,17 @@
 .sm-btn-primary-lg {
   @apply flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent1 text-light font-bold text-sm hover:bg-dark transition-colors shadow-md;
 }
-/* Shuffle is the shuffle glyph everywhere it appears, so one class keeps it
-   identical in every header row. The word lives in aria-label/title. */
+/* Play and Shuffle are glyphs everywhere they appear, so one class each keeps them
+   identical in every header row. The words live in aria-label/title. */
 .sm-shuffle-btn {
   @apply flex items-center justify-center px-4 py-2.5 rounded-xl bg-accent2 text-dark hover:bg-dark hover:text-surface1 transition-colors shadow-md;
+}
+.sm-play-btn {
+  @apply flex items-center justify-center px-4 py-2.5 rounded-xl bg-accent1 text-light hover:bg-dark transition-colors shadow-md;
+}
+.sm-play-btn:disabled,
+.sm-shuffle-btn:disabled {
+  @apply opacity-50 cursor-default;
 }
 .sm-btn-block {
   @apply w-full py-3 rounded-xl bg-accent1 text-light font-bold hover:bg-dark transition-colors disabled:opacity-50;

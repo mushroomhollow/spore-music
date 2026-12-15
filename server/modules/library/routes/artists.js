@@ -12,28 +12,68 @@ const refHttp = require('../referenceLinkRoutes');
 
 // ─── GET /api/artists ─────────────────────────────────────────
 // Paginated list of all artists.
-// Query params: limit (default 50), offset (default 0).
-// Order: name ASC.
+// Query params: limit (default 50), offset (default 0),
+//               sort: name (default) | releases | plays | random,
+//               filter: all (default) | has_audio | no_audio.
+// Order: name ASC unless a sort is asked for.
 router.get('/', requireSession, async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 500);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    const sort = String(req.query.sort || 'name').toLowerCase();
+    const filter = String(req.query.filter || 'all').toLowerCase();
 
-    const countResult = await pool.query('SELECT COUNT(*) FROM artists');
+    // "Playable" is about files, not rows: an artist can have albums and track rows
+    // whose relative_path is null — a folder scanned without a readable file — and
+    // nothing there can be played. That is the distinction the filter selects on.
+    const playable = 'COUNT(t.id) FILTER (WHERE t.relative_path IS NOT NULL)';
+    const having =
+      filter === 'no_audio' ? `HAVING ${playable} = 0` :
+      filter === 'has_audio' ? `HAVING ${playable} > 0` : '';
+
+    // Albums carry only a year, so "newest release" is the artist's latest year.
+    const orderBy = {
+      releases: 'latest_release DESC, a.name ASC',
+      plays: 'play_count DESC, a.name ASC',
+      // Pagination over random() has no stable order; callers paging a random list
+      // will see items move. Asking for one page is the intended use.
+      random: 'random()',
+      name: 'a.name ASC',
+    }[sort] || 'a.name ASC';
+
+    const grouping = `FROM artists a
+       LEFT JOIN albums al ON al.artist_id = a.id
+       LEFT JOIN tracks t ON t.album_id = al.id
+       GROUP BY a.id`;
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM (SELECT a.id ${grouping} ${having}) counted`,
+      []
+    );
     const total = parseInt(countResult.rows[0].count, 10);
 
     const result = await pool.query(
       `SELECT a.id, a.name, a.has_cover_art,
               CAST(COUNT(DISTINCT al.id) AS integer) AS album_count,
               CAST(COUNT(t.id) AS integer) AS track_count,
-              CAST(COALESCE(SUM(CASE WHEN t.relative_path IS NULL THEN 1 ELSE 0 END), 0) AS integer) AS missing_tracks
+              CAST(COALESCE(SUM(CASE WHEN t.relative_path IS NULL THEN 1 ELSE 0 END), 0) AS integer) AS missing_tracks,
+              CAST(COALESCE(MAX(al.year), 0) AS integer) AS latest_release,
+              CAST(COALESCE(MAX(pc.plays), 0) AS integer) AS play_count
        FROM artists a
        LEFT JOIN albums al ON al.artist_id = a.id
        LEFT JOIN tracks t ON t.album_id = al.id
+       LEFT JOIN (
+              SELECT t2.artist_id, SUM(uph.play_count) AS plays
+              FROM user_play_history uph
+              JOIN tracks t2 ON t2.id = uph.item_id AND uph.item_type = 'track'
+              WHERE uph.user_id = $3
+              GROUP BY t2.artist_id
+       ) pc ON pc.artist_id = a.id
        GROUP BY a.id, a.name, a.has_cover_art
-       ORDER BY a.name ASC
+       ${having}
+       ORDER BY ${orderBy}
        LIMIT $1 OFFSET $2`,
-      [limit, offset]
+      [limit, offset, req.session.user_id]
     );
 
     res.json({
@@ -44,6 +84,81 @@ router.get('/', requireSession, async (req, res) => {
   } catch (error) {
     console.error('[Artists] List error:', error);
     res.status(500).json({ error: 'Failed to fetch artists' });
+  }
+});
+
+// ─── GET /api/artists/queue ───────────────────────────────────
+// Every playable track in the library, in the order the artist list is sorted:
+// artist first, then that artist's albums newest-first, then disc/track.
+//
+// This exists so "Play all" on the All Artists screen plays the list the user is
+// looking at rather than a title-ordered page of it. shuffle=1 draws the same set in
+// random order. Registered before /:id, which would otherwise swallow "queue".
+//
+// Capped at QUEUE_MAX: a whole library is not something to hand over as one JSON body
+// in every case, and 5000 tracks is far more than a listening session.
+const QUEUE_MAX = 5000;
+
+router.get('/queue', requireSession, async (req, res) => {
+  try {
+    const sort = String(req.query.sort || 'name').toLowerCase();
+    const filter = String(req.query.filter || 'all').toLowerCase();
+    const shuffle = ['1', 'true', 'yes'].includes(String(req.query.shuffle || '').toLowerCase());
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || QUEUE_MAX, 1), QUEUE_MAX);
+
+    const playable = 'COUNT(t2.id) FILTER (WHERE t2.relative_path IS NOT NULL)';
+    const having =
+      filter === 'no_audio' ? `HAVING ${playable} = 0` :
+      filter === 'has_audio' ? `HAVING ${playable} > 0` : '';
+
+    const artistOrder = {
+      releases: 'ar.latest_release DESC, ar.name ASC',
+      plays: 'ar.play_count DESC, ar.name ASC',
+      name: 'ar.name ASC',
+    }[sort] || 'ar.name ASC';
+
+    const orderBy = shuffle
+      ? 'random()'
+      : `${artistOrder}, al.year DESC NULLS LAST, al.title ASC, t.disc_number ASC NULLS LAST, t.track_number ASC NULLS LAST`;
+
+    const result = await pool.query(
+      `WITH artists_ranked AS (
+         SELECT a.id, a.name,
+                CAST(COALESCE(MAX(al.year), 0) AS integer) AS latest_release,
+                CAST(COALESCE(MAX(pc.plays), 0) AS integer) AS play_count
+         FROM artists a
+         LEFT JOIN albums al ON al.artist_id = a.id
+         LEFT JOIN tracks t2 ON t.album_id = al.id
+         LEFT JOIN (
+                SELECT t3.artist_id, SUM(uph.play_count) AS plays
+                FROM user_play_history uph
+                JOIN tracks t3 ON t3.id = uph.item_id AND uph.item_type = 'track'
+                WHERE uph.user_id = $1
+                GROUP BY t3.artist_id
+         ) pc ON pc.artist_id = a.id
+         GROUP BY a.id, a.name
+         ${having}
+       )
+       SELECT t.id, t.title, t.artist_id, ar.name AS artist_name,
+              t.album_id, al.title AS album_title, al.has_cover_art AS album_has_cover,
+              t.duration_seconds, t.relative_path, t.track_number, t.disc_number
+       FROM tracks t
+       JOIN artists_ranked ar ON ar.id = t.artist_id
+       LEFT JOIN albums al ON al.id = t.album_id
+       WHERE t.relative_path IS NOT NULL
+       ORDER BY ${orderBy}
+       LIMIT $2`,
+      [req.session.user_id, limit]
+    );
+
+    res.json({
+      tracks: result.rows,
+      total: result.rows.length,
+      limited: result.rows.length >= limit,
+    });
+  } catch (error) {
+    console.error('[Artists] Queue error:', error);
+    res.status(500).json({ error: 'Failed to build the queue' });
   }
 });
 

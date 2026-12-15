@@ -5,15 +5,18 @@
 const pool = require('../../db/pool');
 
 /**
- * Record that a user played an album or playlist.
- * Upserts by (user_id, item_type, item_id) so replay bumps the timestamp.
+ * Record that a user played an album, playlist or track.
+ *
+ * Upserts by (user_id, item_type, item_id), so there is one row per item per user: a
+ * replay moves the timestamp *and* adds to the count. Recency answers "what did I play
+ * lately"; the count is what makes a "most played" sort possible at all.
  */
 async function recordPlay(userId, itemType, itemId) {
   await pool.query(
-    `INSERT INTO user_play_history (user_id, item_type, item_id, played_at)
-     VALUES ($1, $2, $3, NOW())
+    `INSERT INTO user_play_history (user_id, item_type, item_id, played_at, play_count)
+     VALUES ($1, $2, $3, NOW(), 1)
      ON CONFLICT (user_id, item_type, item_id)
-     DO UPDATE SET played_at = NOW()`,
+     DO UPDATE SET played_at = NOW(), play_count = user_play_history.play_count + 1`,
     [userId, itemType, itemId]
   );
 }

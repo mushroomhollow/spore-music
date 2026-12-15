@@ -49,6 +49,12 @@ export async function fetchTracks(params = {}) {
   return data;
 }
 
+/** Every playable track, in the order the All Artists list is sorted. */
+export async function fetchArtistQueue(params = {}) {
+  const { data } = await api.get('/artists/queue', { params });
+  return data;
+}
+
 export async function fetchTrack(id) {
   const { data } = await api.get(`/tracks/${id}`);
   return data;

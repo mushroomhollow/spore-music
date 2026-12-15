@@ -99,9 +99,11 @@ export default function PlaylistDetailPage({ playlistId, onNavigate, refreshPlay
         <div className="flex items-center gap-2 mb-6">
           <button
             onClick={handlePlayAll}
-            className="sm-btn-primary-lg"
+            className="sm-play-btn"
+            aria-label="Play this playlist"
+            title="Play this playlist"
           >
-            <Play size={16} fill="currentColor" /> Play All
+            <Play size={20} fill="currentColor" />
           </button>
           <button
             onClick={handleShufflePlay}
