@@ -81,6 +81,25 @@ Bind mounts are owned by `PUID:PGID` after the container's entrypoint fixes the
 top-level directory. If the library belongs to another user, set
 `CHOWN_RECURSIVE=true` **once** in `docker/.env` (slow on a large library).
 
+### 3.1 Read-only libraries
+
+A library mounted read-only is a supported shape, not a degraded one — it is what
+you get when the media lives on a NAS and the app lives somewhere else, and inside
+an unprivileged container it is the only shape that does not need the mount itself
+to be privileged. Scanning, playback, streaming, playlists and cover art all work.
+
+What it costs:
+
+- **`Override metadata`** (Settings → Library) cannot write tags back, so leave it
+  off; a metadata pass on a read-only library never settles.
+- **Deleting from the app** fails — remove files on the storage side.
+- **Cover art** is unaffected: the scan adopts a `cover.jpg` already in the folder,
+  and fetches one from Deezer or Audible when the folder has none. Art lives in the
+  database, not next to the media.
+
+Nothing the app writes for itself belongs in the library: the session secret and
+logs live in `appdata`, and a database dump is yours to take (§8).
+
 ## 4. Everyday commands
 
 ```bash
