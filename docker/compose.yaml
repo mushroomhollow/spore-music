@@ -95,7 +95,7 @@ services:
       # live, so publishing an app needs no image rebuild. The directory ships
       # with a .gitkeep: Docker creates a *missing* bind-mount source as root,
       # and then the builder — which runs as PUID — cannot write into it.
-      - ../client/public/apk:/usr/share/nginx/html/apk
+      - ../client/public/apk:/usr/share/nginx/html/apk:ro
 
   # ─── Android APK builder (opt-in) ──────────────────────────────────────────
   # Building an APK needs a JDK and the Android SDK (~2.5 GB). This service
