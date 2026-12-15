@@ -169,9 +169,11 @@ container already serves at `/apk/`. No restart, no web image rebuild:
 docker compose --profile build run --rm builder build
 ```
 
-**4. Hand it out.** Settings → Mobile App offers the file to signed-in users once it is
-there; the panel asks the server for it before showing a link, so it never points at a
-build that does not exist.
+**4. Hand it out.** Settings → Mobile App lists what this deployment has actually built,
+newest first — version, size, and the earlier builds still on the server — and links
+straight at the file. It reads `GET /api/apk`, which reports the directory the web
+container serves, so the panel cannot offer a build that is not there and cannot hide
+one that is.
 
 **Why not simply keep the key in the checkout** — it is gitignored, so it would not be
 committed, but the tree is exactly what gets rsynced between directories during a

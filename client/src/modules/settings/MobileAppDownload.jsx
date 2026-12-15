@@ -9,7 +9,9 @@ import { Smartphone, Terminal } from 'lucide-react';
 // about which version is available: the URL is derived from the same VERSION the
 // bundle was built with, and the file is only offered if it is actually there.
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
-const APK_URL = `/apk/spore-music-v${APP_VERSION}.apk`;
+const fmtSize = (bytes) => (bytes > 1024 * 1024
+  ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 const BUILD_COMMANDS = `# Nothing installed on the host: this image has the JDK and the Android SDK.
 cd docker
@@ -17,17 +19,21 @@ docker compose --profile build run --rm builder --init-keystore   # once
 STORE_PASSWORD=… docker compose --profile build run --rm builder build`;
 
 export default function MobileAppDownload() {
-  // null while the check is in flight, so the panel does not flash instructions
-  // at somebody whose server already holds a build.
-  const [available, setAvailable] = useState(null);
+  // null while the request is in flight, so the panel does not flash instructions at
+  // somebody whose server already holds a build.
+  const [builds, setBuilds] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    fetch(APK_URL, { method: 'HEAD' })
-      .then((r) => { if (alive) setAvailable(r.ok); })
-      .catch(() => { if (alive) setAvailable(false); });
+    fetch('/api/apk', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : { builds: [] }))
+      .then((data) => { if (alive) setBuilds(Array.isArray(data.builds) ? data.builds : []); })
+      .catch(() => { if (alive) setBuilds([]); });
     return () => { alive = false; };
   }, []);
+
+  const latest = builds && builds.length > 0 ? builds[0] : null;
+  const older = builds ? builds.slice(1) : [];
 
   return (
     <div className="p-6 max-w-lg">
@@ -49,24 +55,48 @@ export default function MobileAppDownload() {
           <p>• Android Auto support</p>
         </div>
 
-        {available === true && (
+        {latest && (
           <div className="mb-4">
             <a
-              href={APK_URL}
+              href={`/apk/${latest.file}`}
               download
               className="inline-flex items-center gap-2 bg-accent2 text-dark font-semibold text-sm rounded-lg px-4 py-2.5 hover:opacity-90"
             >
               <Smartphone size={16} />
-              Download for Android — v{__APP_VERSION__}
+              Download for Android — v{latest.version}
             </a>
             <p className="text-accent1/70 text-xs mt-2">
-              Signed with this deployment's own key, so this file can update an
-              app you installed from here and nobody else's build can.
+              {fmtSize(latest.size)} · signed with this deployment's own key, so this
+              file can update an app you installed from here and nobody else's build
+              can.
             </p>
+            {latest.version !== APP_VERSION && (
+              <p className="text-warn text-xs mt-1">
+                This build is v{latest.version}, not the v{APP_VERSION} this server is
+                running — build a new one to match.
+              </p>
+            )}
+            {older.length > 0 && (
+              <details className="mt-3">
+                <summary className="text-accent1/70 text-xs cursor-pointer">
+                  {older.length} earlier build{older.length === 1 ? '' : 's'} on this server
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {older.map((b) => (
+                    <li key={b.file} className="text-accent1/60 text-xs font-mono">
+                      <a href={`/apk/${b.file}`} download className="hover:text-accent1 underline">
+                        v{b.version}
+                      </a>{' '}
+                      · {fmtSize(b.size)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </div>
         )}
 
-        {available === false && (
+        {builds !== null && !latest && (
           <>
             <p className="text-accent1 text-sm mb-3 flex items-start gap-2">
               <Terminal size={16} className="mt-0.5 shrink-0" />
@@ -85,9 +115,8 @@ export default function MobileAppDownload() {
             </pre>
 
             <p className="text-accent1/70 text-xs mt-3">
-              The build lands in <span className="font-mono">client/public/apk/</span>{' '}
-              and appears here as a download for v{__APP_VERSION__} straight
-              away.
+              The build lands in the deployment's APK directory and appears here
+              immediately, listed with the builds already on this server.
             </p>
           </>
         )}

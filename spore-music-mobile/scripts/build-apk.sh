@@ -561,6 +561,14 @@ run_build() {
   size="$(du -h "$dest" | cut -f1)"
   sha="$(sha256sum "$dest" | cut -d' ' -f1)"
 
+  # A sidecar beside the artifact, so the server can report version, versionCode,
+  # size, hash and signer without opening a 100 MB file — and without needing the
+  # Android toolchain, which it does not have. Best-effort: a build is not worth
+  # failing over metadata.
+  printf '{\n  "version": "%s",\n  "versionCode": %s,\n  "file": "%s",\n  "size": %s,\n  "sha256": "%s",\n  "signer": "%s",\n  "builtAt": "%s"\n}\n' \
+    "$VERSION" "$VERSION_CODE" "$APK_NAME" "$(stat -c '%s' "$dest")" "$sha" "${signer:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    > "$dest.json" 2>/dev/null || warn "could not write $dest.json (the build itself is fine)"
+
   step "Built"
   say "  file       $dest"
   say "  size       $size"

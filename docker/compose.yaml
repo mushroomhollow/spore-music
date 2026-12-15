@@ -62,6 +62,9 @@ services:
       PODCAST_PATH: /data/podcasts
       DATA_DIR: /data/app
       LOG_DIR: /data/app/logs
+      # Read-only view of the builds the web container serves, so Settings → Mobile
+      # App can list what exists instead of probing one filename.
+      APK_DIR: /data/apk
       # Every request reaches this container through the web container, which is
       # the only route in (no published port). Trusting its forwarding headers is
       # what makes per-client IPs real instead of the bridge address.
@@ -77,6 +80,9 @@ services:
       - ${PODCAST_PATH:-./library/podcasts}:/data/podcasts
       # Session secret, logs, and anything else the server writes for itself.
       - appdata:/data/app
+      # The builds the web container serves, read-only: the server lists them for
+      # Settings → Mobile App and never writes one.
+      - ../client/public/apk:/data/apk:ro
 
   web:
     build:

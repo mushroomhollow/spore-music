@@ -85,6 +85,10 @@ const dataDir = resolveDir('DATA_DIR', ['storage', 'dataDir'], path.join(__dirna
 // Logs sit next to the server by default (as they always have); a container
 // points LOG_DIR at a mounted volume so they survive a recreate.
 const logDir = resolveDir('LOG_DIR', ['storage', 'logDir'], path.join(__dirname, 'logs'));
+// APKs this deployment can hand out: the directory the web container serves at
+// /apk. In a container it is a read-only mount; on a bare install it is the
+// checkout's client/public/apk, which is where the build writes.
+const apkDir = resolveDir('APK_DIR', ['storage', 'apkDir'], path.join(__dirname, '..', 'client', 'public', 'apk'));
 
 const trustedProxies = (() => {
   const configured = toList(pick('TRUSTED_PROXIES', 'server', 'trustedProxies', []));
@@ -138,6 +142,7 @@ const config = {
   // Writable state that is not the library: the generated session secret and,
   // by default, the logs.
   dataDir,
+  apkDir,
   logDir,
 };
 

@@ -31,7 +31,9 @@ const authRoutes = require('./modules/auth/routes');
 app.use('/api/auth', authRoutes);
 
 const aboutRoutes = require('./modules/about/routes');
+const apkRoutes = require('./modules/apk/routes');
 app.use('/api/about', aboutRoutes);
+app.use('/api/apk', apkRoutes);
 authRoutes.startSessionCleanup();
 
 // Users module
