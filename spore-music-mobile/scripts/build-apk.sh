@@ -12,7 +12,7 @@
 #   build-apk.sh --init-keystore    create the signing key (once)
 #   build-apk.sh build              build, sign, verify, place
 #
-# Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore
+# Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore · 5 wrapper cannot run
 #              build:   0 ok    · 1 failed          · 4 signing-key problem
 #
 # The APK is always written as spore-music-v<version>.apk, where the version is
@@ -275,6 +275,17 @@ highest_version_code_in() { # highest_version_code_in <dir> — the newest build
   printf '%s' "$max"
 }
 
+# The wrapper is part of the toolchain, not a convenience: `./gradlew` cannot start
+# without its JAR, and when that JAR is missing the failure arrives *after* the passphrase
+# has been accepted — which reads like a signing problem. So it is checked by running it.
+wrapper_state() { # 0 ok · 1 the JAR is not in the tree · 2 the wrapper cannot start
+  [ -f "$MOBILE_DIR/gradle/wrapper/gradle-wrapper.jar" ] || return 1
+  local runner=(./gradlew --version)
+  command -v timeout >/dev/null 2>&1 && runner=(timeout 180 ./gradlew --version)
+  ( cd "$MOBILE_DIR" && "${runner[@]}" >/dev/null 2>&1 ) || return 2
+  return 0
+}
+
 find_apksigner() {
   if [ -n "$BUILD_TOOLS" ] && [ -x "$BUILD_TOOLS/apksigner" ]; then
     APKSIGNER="$BUILD_TOOLS/apksigner"
@@ -342,6 +353,17 @@ run_check() {
   elif ! keystore_present; then ready=0; exit_code=3
   fi
 
+  # A toolchain that cannot start the build is not ready, whatever else is present.
+  wrapper_state
+  local wrapper_code=$?
+  local wrapper_msg
+  case "$wrapper_code" in
+    0) wrapper_msg="ok" ;;
+    1) wrapper_msg="MISSING — gradle/wrapper/gradle-wrapper.jar is not in the tree" ;;
+    *) wrapper_msg="cannot start — ./gradlew --version failed" ;;
+  esac
+  if [ "$wrapper_code" != 0 ] && [ "$exit_code" != 2 ]; then ready=0; exit_code=5; fi
+
   if [ "$JSON" = 1 ]; then
     printf '{\n'
     printf '  "ready": %s,\n' "$([ "$exit_code" = 0 ] && echo true || echo false)"
@@ -354,6 +376,7 @@ run_check() {
     printf '  "sdk": %s,\n' "$([ -n "$ANDROID_SDK" ] && printf '"%s"' "$ANDROID_SDK" || echo null)"
     printf '  "buildTools": %s,\n' "$([ -n "$BUILD_TOOLS" ] && printf '"%s"' "$BUILD_TOOLS" || echo null)"
     printf '  "platform": %s,\n' "$([ -n "$PLATFORM_DIR" ] && printf '"%s"' "$PLATFORM_DIR" || echo null)"
+    printf '  "gradleWrapper": %s,\n' "$([ "$wrapper_code" = 0 ] && echo '"ok"' || { [ "$wrapper_code" = 1 ] && echo '"missing"' || echo '"failed"'; })"
     printf '  "apksigner": %s,\n' "$([ -n "$APKSIGNER" ] && printf '"%s"' "$APKSIGNER" || echo null)"
     printf '  "keystore": {"path": "%s", "present": %s, "alias": "%s", "sha256": %s},\n' \
       "$KEYSTORE" "$([ "$ks_present" = yes ] && echo true || echo false)" "$ALIAS" \
@@ -370,6 +393,7 @@ run_check() {
   say "  android sdk        ${ANDROID_SDK:-MISSING}"
   say "  build-tools        ${BUILD_TOOLS:-MISSING}"
   say "  platform           ${PLATFORM_DIR:-MISSING (platforms/android-$COMPILE_SDK is what the project compiles against)}"
+  say "  gradle wrapper     ${wrapper_msg}"
   say "  apksigner          ${APKSIGNER:-MISSING}"
   say "  keystore           ${KEYSTORE}"
   say "  keystore present   ${ks_present}${ks_fp:+  (sha256 ${ks_fp})}"
@@ -388,6 +412,17 @@ run_check() {
     say "  Or install nothing at all and build in the container:"
     say "    cd docker && docker compose --profile build build builder"
     say "    docker compose --profile build run --rm builder build"
+  elif [ "$exit_code" = 5 ]; then
+    say ""
+    say "  The build cannot start: ${wrapper_msg}"
+    say ""
+    say "  The Gradle wrapper JAR is tracked in this repository on purpose — it is the only"
+    say "  way a clone builds without a preinstalled Gradle. If this tree has lost it:"
+    say ""
+    say "    git checkout -- spore-music-mobile/gradle/wrapper/gradle-wrapper.jar"
+    say ""
+    say "  If the JAR is present and the wrapper still fails, its own output says why:"
+    say "    cd spore-music-mobile && ./gradlew --version"
   elif [ "$exit_code" = 3 ]; then
     say ""
     say "  No signing key yet. Create one — this is the key that identifies you to"

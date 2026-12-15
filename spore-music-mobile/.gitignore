@@ -22,6 +22,9 @@ out/
 *.log
 *.hprof
 *.jar
+# …except the Gradle wrapper: it is the only way a clone can build without a
+# preinstalled Gradle, and without it ./gradlew fails before a line is compiled.
+!gradle/wrapper/gradle-wrapper.jar
 *.aar
 *.war
 __pycache__/
