@@ -11,11 +11,19 @@
 #   * `build` with no passphrase and no terminal stops immediately — exit 4, a
 #     message naming both ways to supply it — instead of waiting for input that
 #     cannot arrive, which from the outside is indistinguishable from a hang;
+#   * that message's recipe is the host sequence in full — prompt, export, the
+#     `-T builder build` run, unset — in that order, and identical on a host and
+#     in a container: advice that changed shape with the environment is right in
+#     one and wrong in the other, and the operator cannot tell which they got;
 #   * a passphrase in the environment gets past that point, and no prompt is
 #     printed;
 #   * `--help` carries the exact compose command: -T, and the passphrase asked
 #     for on the host before docker starts;
 #   * the passphrase never reaches a command as an argument.
+#
+# Nothing here needs a real signing key: the key is a throwaway empty file in the
+# run's temp directory, because `build` only tests for its existence before it
+# reaches the passphrase, and that is the point under test.
 #
 # Exit 0: every check passed. Exit 1: at least one failed, with the reason.
 set -uo pipefail
@@ -31,6 +39,9 @@ fail() { printf '  FAIL  %s\n' "$*"; fails=$((fails + 1)); }
 
 # A keystore that exists and is not one: the run must stop on the missing
 # passphrase before it ever tries to open it, and no real key is needed here.
+# The test's independence from a real key is the point — a clone has no
+# android-keystore.jks, and a check that needed one could only ever run on the
+# machine that built an APK.
 KEYSTORE="$SCRATCH/keystore.jks"
 : > "$KEYSTORE"
 OUT_DIR="$SCRATCH/apk"
@@ -64,15 +75,54 @@ printf '%s' "$output" | grep -q 'without a terminal' \
 printf '%s' "$output" | grep -q 'STORE_PASSWORD' \
   && pass "offers the environment as one way forward" \
   || fail "did not offer STORE_PASSWORD"
-printf '%s' "$output" | grep -q '\-T builder' \
+# The failure has to be the one under test. If the run stopped at 1/4 for a
+# missing key this test is reading the wrong message, and every assertion below
+# would fail for a reason three steps removed from the cause — so name it here.
+printf '%s' "$output" | grep -q 'no signing key' \
+  && fail "stopped at the signing key, not the passphrase — the run never reached the message under test" \
+  || pass "got past the signing-key check, to the passphrase"
+printf '%s' "$output" | grep -q '\-T builder build' \
   && pass "shows the -T compose command for the other" \
   || fail "did not show the -T compose command"
+printf '%s' "$output" | grep -q 'read -rsp .*Keystore passphrase' \
+  && pass "shows the passphrase being read on the host" \
+  || fail "does not show the passphrase being read on the host"
+printf '%s' "$output" | grep -q 'export STORE_PASSWORD' \
+  && pass "exports the passphrase, which is the only way it reaches the container" \
+  || fail "does not export STORE_PASSWORD — compose would substitute an empty value"
 printf '%s' "$output" | grep -q '1/4' \
   && pass "printed the step banner before stopping" \
   || fail "printed no step banner"
 printf '%s' "$output" | grep -q 'not echoed' \
   && fail "printed the interactive prompt to a non-terminal" \
   || pass "printed no prompt at all"
+
+# ─── 1b. the recipe: one sequence, in the order it has to be typed ───────────
+# Read from the source rather than from the output, because two things cannot be
+# seen in one run's output: the order of the four lines, and whether the text
+# would have read differently somewhere else. The message is printed on a host
+# and inside the container, and the run above only shows one of those.
+recipe="$(awk '/^cannot_ask_for_passphrase\(\) \{/ { inside=1 } inside { print } inside && /^\}$/ { exit }' "$BUILD")"
+line_of() { printf '%s\n' "$recipe" | grep -n -- "$1" | head -n1 | cut -d: -f1; }
+
+ask_line="$(line_of "read -rsp 'Keystore passphrase: ' STORE_PASSWORD")"
+export_line="$(line_of 'export STORE_PASSWORD')"
+run_line="$(line_of '-T builder build')"
+unset_line="$(line_of 'unset STORE_PASSWORD')"
+if [ -n "$ask_line" ] && [ -n "$export_line" ] && [ -n "$run_line" ] && [ -n "$unset_line" ] \
+   && [ "$ask_line" -lt "$export_line" ] && [ "$export_line" -lt "$run_line" ] \
+   && [ "$run_line" -lt "$unset_line" ]; then
+  pass "the recipe is read → export → run → unset, in that order"
+else
+  fail "the recipe is not read → export → run → unset (lines ${ask_line:-none}/${export_line:-none}/${run_line:-none}/${unset_line:-none} in the message)"
+fi
+
+# A recipe that branches on the environment is right in whichever one it was
+# written for. `docker compose run -T` is the container's case and the only case
+# this text exists for, so it says the same thing everywhere.
+printf '%s' "$recipe" | grep -q 'in_container' \
+  && fail "the fail-fast text branches on host vs container — it must read the same in both" \
+  || pass "the fail-fast text is the same on a host and in a container"
 
 # ─── 2. a passphrase in the environment gets past the prompt ────────────────
 output="$(STORE_PASSWORD='not-a-real-passphrase' ${GUARD[@]+"${GUARD[@]}"} \
