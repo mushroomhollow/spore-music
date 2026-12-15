@@ -171,11 +171,12 @@ test('a forwarding header is ignored unless the peer is a trusted proxy', async 
   );
 
   // The deployment's own rule: only a peer inside TRUSTED_PROXIES is believed.
+  // Documentation addresses (TEST-NET-1) keep the fixture free of any real LAN.
   const { instance, calls } = collector({
-    identifyClient: (req) => resolveClientIp(req, ['192.168.1.0/24']),
+    identifyClient: (req) => resolveClientIp(req, ['192.0.2.0/24']),
   });
   // The web container (trusted) reports the real client.
-  hit(instance, { remoteAddr: '192.168.1.5', headers: { 'cf-connecting-ip': '203.0.113.7' } });
+  hit(instance, { remoteAddr: '192.0.2.5', headers: { 'cf-connecting-ip': '203.0.113.7' } });
   // A direct client (untrusted) cannot invent one.
   hit(instance, { remoteAddr: '198.51.100.9', headers: { 'cf-connecting-ip': '8.8.8.8' } });
   await instance.flush();
