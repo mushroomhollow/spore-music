@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.0.58] — 2026-12-15
+
+### Fixed
+
+- **`build-apk.sh` asks for the signing passphrase itself now, before it builds
+  anything.** A signing key needs a passphrase only its owner knows, so a build
+  that cannot ask for one needs a wrapper outside the repository to prompt and
+  pass it in — a second copy of the build logic that then has to be kept in step
+  with this one, and that is where a build was left showing nothing at all. The
+  prompt is in the script: silent (`stty -echo` under a trap, so Ctrl-C cannot
+  leave a terminal muted), printed before the toolchain probe, and followed by a
+  `keytool` check that the passphrase really opens the key — so a mistyped one
+  fails in a second instead of after a Gradle build.
+- **A build with no terminal stops instead of waiting.** `--check`, `--compile`
+  and `--json` never ask for a passphrase. `build` without `STORE_PASSWORD` and
+  without a TTY exits 4 immediately, naming both ways to supply it, instead of
+  blocking on input that cannot arrive — which from the outside is
+  indistinguishable from a hang.
+- **Every step prints its banner before the work it names**, numbered 1/4 to 4/4.
+  A first build spends minutes inside Gradle, and output with no heading over it
+  is what "frozen" looks like.
+- **The passphrase is never an argument.** `keytool` receives it through the
+  environment (`-storepass:env`, JDK 9 or newer) and Gradle already read it from
+  the environment, so it no longer appears in `ps` — and the documented commands
+  no longer put it in shell history either.
+
+### Added
+
+- **`spore-music-mobile/scripts/test-build-apk.sh`** — about a second, no JDK,
+  no SDK, no keystore, no network. It asserts the fail-fast behaviour above, that
+  a passphrase in the environment gets past the prompt, and that `--help` carries
+  the exact container command. It is what CI can run on every change.
+- **`docs/BUILD-APK.md` §3.1 is a runbook in the order an operator does it**: the
+  commands, what each step prints, why `-T`, and what happens to the passphrase.
+
+### Notes
+
+- The container flow documents `docker compose run --rm -T`. Without `-T`,
+  compose allocates a pseudo-TTY: it takes the terminal over and piped output can
+  go nowhere. With `-T` the container has no terminal, so the passphrase is typed
+  on the host before the container starts.
+- No server file changed. `versionCode` is 60, for the next build.
+
 ## [0.0.57] — 2026-12-15
 
 ### Fixed
