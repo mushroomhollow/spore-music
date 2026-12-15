@@ -6,12 +6,18 @@
 # the key that signed it, so an APK shipped from here would lock your phones to
 # a key its owner does not control.
 #
-# Three modes, all of them safe to run twice:
+# Four modes, all of them safe to run twice:
 #
 #   build-apk.sh --check [--json]   is this machine ready to build?
 #   build-apk.sh --init-keystore    create the signing key (once)
 #   build-apk.sh --compile          compile the release variant — no key, no signing
 #   build-apk.sh build              build, sign, verify, place
+#
+# `build` asks for the keystore passphrase itself: silent, never echoed, never in
+# a command line and never in a log. `--check`, `--compile` and `--json` never
+# ask — they need no key. A build started without a terminal to ask on (a pipe, a
+# cron job, `docker compose run -T`) stops at once with exit 4 and prints both
+# ways to supply the passphrase; it does not wait for input that cannot arrive.
 #
 # Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore
 #                      5 wrapper cannot run · 6 release lint cannot configure
@@ -23,10 +29,14 @@
 # stable URL, and a cache will happily serve the previous release from it.
 #
 # Nothing here is specific to one machine. On a host with no JDK and no Android
-# SDK, every mode of this script runs inside the builder image instead:
+# SDK, every mode of this script runs inside the builder image instead — and the
+# passphrase is asked for on the host, before docker starts, because -T is what
+# keeps docker from taking the terminal over:
 #
-#   docker compose --profile build run --rm builder --check
-#   docker compose --profile build run --rm builder build
+#   docker compose --profile build run --rm -T builder --check
+#   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+#   docker compose --profile build run --rm -T builder build
+#   unset STORE_PASSWORD
 #
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -64,6 +74,80 @@ step() { printf '\n=== %s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*" >&2; }
 die()  { printf '  ERROR: %s\n' "$*" >&2; exit "${2:-1}"; }
 
+# ─── The passphrase ──────────────────────────────────────────────────────────
+# Read here and kept in this shell: never echoed, never written to a file or a
+# log, and never an argument to any command — keytool takes it from the
+# environment (-storepass:env) and so does Gradle, so it cannot be read out of
+# `ps` or out of shell history. See resolve_passphrase for the one prompt.
+PASSPHRASE=""
+
+terminal_echo_on() { stty echo 2>/dev/null || true; }
+
+# prompt_secret <label> <varname> — one line with echo off for exactly as long as
+# it is being typed. The traps are the point of this function: Ctrl-C during a
+# prompt must not leave the operator's terminal muted, because the next thing
+# they type is invisible and that reads as a broken shell.
+prompt_secret() {
+  local label="$1" var="$2" value=""
+  trap 'terminal_echo_on; printf "\n"; exit 130' INT
+  trap 'terminal_echo_on; printf "\n"; exit 143' TERM
+  stty -echo 2>/dev/null || true
+  printf '%s' "$label"
+  if ! IFS= read -r value; then
+    terminal_echo_on
+    trap - INT TERM
+    printf '\n'
+    return 1
+  fi
+  terminal_echo_on
+  trap - INT TERM
+  printf '\n'
+  printf -v "$var" '%s' "$value"
+}
+
+# The message a build with no way to ask prints — at once. A build that waits for
+# a passphrase nothing can deliver is what "it hung" looks like from outside.
+cannot_ask_for_passphrase() {
+  local recipe
+  if in_container; then
+    recipe="      read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+      docker compose --profile build run --rm -T builder build
+      unset STORE_PASSWORD"
+  else
+    recipe="      ./scripts/build-apk.sh build        # from spore-music-mobile/"
+  fi
+  die "no keystore passphrase, and this build was started without a terminal.
+
+  $KEYSTORE signs this APK, and its passphrase is the one thing this script will
+  not invent. Nothing was built, and nothing is waiting for input.
+
+  Give it the passphrase in the environment — it is read from there, so it is not
+  part of the command you type and does not land in shell history:
+
+      STORE_PASSWORD='***' <the same command you just ran>
+
+  Or run it where it can ask. In the builder container that means asking on the
+  host, before docker starts, because \`docker compose run -T\` allocates no
+  terminal on purpose — an allocated TTY is what takes your terminal over and
+  leaves piped output showing nothing:
+
+$recipe
+
+  --check, --compile and --json never ask: none of them needs the passphrase." 4
+}
+
+resolve_passphrase() { # sets PASSPHRASE; prompts only when there is a terminal
+  if [ -n "${STORE_PASSWORD:-}" ]; then
+    PASSPHRASE="$STORE_PASSWORD"
+    return 0
+  fi
+  # --json is the machine-readable contract and must never block on a human.
+  if [ "$JSON" = 1 ] || [ ! -t 0 ]; then cannot_ask_for_passphrase; fi
+  prompt_secret 'Keystore passphrase (not echoed): ' PASSPHRASE \
+    || die "no passphrase entered — nothing was built" 4
+  [ -n "$PASSPHRASE" ] || die "no passphrase entered — nothing was built" 4
+}
+
 # ─── Context helpers ─────────────────────────────────────────────────────────
 # Inside the builder image this script is reached as a compose service, not as a
 # path: the working directory is /repo and ./scripts/ is the repository's own
@@ -72,8 +156,12 @@ die()  { printf '  ERROR: %s\n' "$*" >&2; exit "${2:-1}"; }
 in_container() { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; }
 
 next_command() { # next_command <args…> — the command a human should type next
+  # -T everywhere it appears: `docker compose run` without it allocates a TTY,
+  # which takes the operator's terminal over and hides output that is piped.
+  # With -T the container cannot prompt, so the passphrase is exported on the
+  # host first — that is why the build suggestion is two lines, not one.
   if in_container; then
-    printf 'docker compose --profile build run --rm builder %s   # in the directory holding your compose file' "$*"
+    printf 'docker compose --profile build run --rm -T builder %s   # in the directory holding your compose file' "$*"
   else
     printf './scripts/build-apk.sh %s   # from spore-music-mobile/' "$*"
   fi
@@ -103,7 +191,12 @@ require_writable() { # require_writable <dir> <what>
 }
 
 usage() {
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  # The header comment is the help text: print it up to the rule that closes it.
+  # The range is found rather than hard-coded — a fixed line range silently drops
+  # the last paragraphs the first time the header grows.
+  local end
+  end="$(awk 'NR > 2 && /^# ─/ { print NR; exit }' "$0")"
+  [ -n "$end" ] && sed -n "2,$((end - 1))p" "$0" | sed 's/^# \{0,1\}//'
   cat <<'USAGE'
 
 Options:
@@ -112,29 +205,37 @@ Options:
   --out <dir>         where to place the APK (default: client/public/apk)
   --api-url <url>     pre-fill the server address the app starts with
   --force             overwrite an APK that already exists for this version
-  --json              with --check: machine-readable output
+  --json              with --check: machine-readable output (never prompts)
   -h, --help          this text
 
 Environment:
   STORE_FILE          signing key path (the same variable the Gradle build reads)
-  STORE_PASSWORD      keystore passphrase — otherwise you are prompted
+  STORE_PASSWORD      keystore passphrase — otherwise `build` asks for it
   KEY_ALIAS           key alias (default: spore-music)
   KEY_PASSWORD        key passphrase (defaults to STORE_PASSWORD)
   ANDROID_HOME        Android SDK root (probed at the usual locations if unset)
   JAVA_HOME           JDK 17 or newer (a JDK on PATH is found too)
 
+`build` prompts only when it has a terminal. The passphrase is read without echo,
+kept in the script's own memory, handed to keytool through the environment and to
+Gradle the same way — never as an argument, never written to a file or a log.
+
 Examples on a machine with a JDK and the SDK:
   cd spore-music-mobile
   ./scripts/build-apk.sh --check
   ./scripts/build-apk.sh --init-keystore
-  STORE_PASSWORD=… ./scripts/build-apk.sh build
+  ./scripts/build-apk.sh build               # asks for the passphrase
 
-Examples with nothing installed — the builder image has both:
+Examples with nothing installed — the builder image has both. -T is not optional
+here: without it `docker compose run` allocates a pseudo-TTY, which takes your
+terminal over and swallows output that is being piped, so the passphrase is asked
+for on the host first and passed in the environment:
   cd docker
   docker compose --profile build build builder
-  docker compose --profile build run --rm builder --check
-  docker compose --profile build run --rm builder --init-keystore
-  STORE_PASSWORD=… docker compose --profile build run --rm builder build
+  docker compose --profile build run --rm -T builder --check
+  read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+  docker compose --profile build run --rm -T builder build
+  unset STORE_PASSWORD
 USAGE
 }
 
@@ -329,7 +430,10 @@ find_keytool() {
 fingerprint_of() { # SHA-256 of the signing certificate, so two builds compare without the key
   [ -n "$KEYTOOL" ] || return 1
   local ks="$1" pass="$2" alias="$3"
-  "$KEYTOOL" -list -v -keystore "$ks" -alias "$alias" -storepass "$pass" 2>/dev/null \
+  # The passphrase reaches keytool through the environment (-storepass:env), not
+  # as an argument: `ps` shows every user on the machine the full command line.
+  SPORE_KEYTOOL_PASS="$pass" "$KEYTOOL" -list -v -keystore "$ks" -alias "$alias" \
+    -storepass:env SPORE_KEYTOOL_PASS 2>/dev/null \
     | awk '/SHA256:/ {print $2; exit}'
 }
 
@@ -338,6 +442,10 @@ keystore_present() { [ -f "$KEYSTORE" ]; }
 # ─── Mode: --check ───────────────────────────────────────────────────────────
 run_check() {
   local ready=1 exit_code=0
+  # The banner goes first, before the probes rather than after them: this check
+  # ends in a real Gradle configuration, which takes seconds, and output that
+  # appears under no heading at all reads as the script having stopped.
+  [ "$JSON" = 1 ] || step "Readiness check"
   find_java || true
   find_sdk || true
   find_build_tools || true
@@ -418,7 +526,6 @@ run_check() {
     exit "$exit_code"
   fi
 
-  step "Readiness check"
   say "  version            ${VERSION} (versionCode ${VERSION_CODE})"
   say "  apk name           ${APK_NAME}"
   say "  java               ${JAVA_BIN:-MISSING}  ${JAVA_VERSION_STR}"
@@ -445,7 +552,7 @@ run_check() {
     say ""
     say "  Or install nothing at all and build in the container:"
     say "    cd docker && docker compose --profile build build builder"
-    say "    docker compose --profile build run --rm builder build"
+    say "    docker compose --profile build run --rm -T builder build"
   elif [ "$exit_code" = 6 ]; then
     say ""
     say "  The release build cannot configure: ${lint_probe} on :app:lintVitalRelease"
@@ -475,11 +582,34 @@ run_check() {
     say "  every phone you install the app on, and the only one that can update an"
     say "  install you have already made:"
     say ""
-    say "    $(next_command --init-keystore)"
+    if in_container; then
+      say "  -T allocates no terminal, so the prompt cannot run in here: export the"
+      say "  passphrase you want on the host first, then run the same command."
+      say ""
+      say "    read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo"
+      say "    $(next_command --init-keystore)"
+      say "    unset STORE_PASSWORD"
+    else
+      say "    $(next_command --init-keystore)"
+      say ""
+      say "  It asks for the passphrase twice, without echo."
+    fi
   else
     say ""
-    say "  Ready to build:"
-    say "    $(next_command build)"
+    say "  Ready to build."
+    if in_container; then
+      say "  Ask for the passphrase here, before the container starts. A bare"
+      say "  \`docker compose run\` gives the container a terminal of its own, which is"
+      say "  what leaves a piped build looking frozen; with -T there is none to ask on:"
+      say ""
+      say "    read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo"
+      say "    $(next_command build)"
+      say "    unset STORE_PASSWORD"
+    else
+      say "    $(next_command build)"
+      say ""
+      say "  It asks for the passphrase itself: silent, not echoed, not in the command."
+    fi
     say ""
     say "  To prove the app compiles first — no key, no signing, a couple of minutes:"
     say "    $(next_command --compile)"
@@ -503,27 +633,43 @@ run_init_keystore() {
   found_keytool || die "keytool not found — it ships with the JDK, so check \$JAVA_HOME" 2
   require_writable "$(dirname "$KEYSTORE")" "the signing key"
 
+  # The banner comes before the prompt, not after it: it is what says the script
+  # is waiting for input on purpose rather than doing something invisible.
+  step "Creating the signing key"
+
   local pass="${STORE_PASSWORD:-}"
   if [ -z "$pass" ]; then
-    if [ ! -t 0 ]; then
-      die "no passphrase. Set STORE_PASSWORD, or run this in a terminal." 4
+    if [ "$JSON" = 1 ] || [ ! -t 0 ]; then
+      die "no passphrase for the new keystore, and this run has no terminal to ask on.
+
+  Choose it and put it in the environment (it is read from there, never from an
+  argument, so it stays out of \`ps\` and out of shell history):
+
+      STORE_PASSWORD='***' ./scripts/build-apk.sh --init-keystore
+
+  In the builder container \`-T\` allocates no terminal, so set it on the host and
+  the compose file passes it into the container." 4
     fi
-    printf 'Choose a passphrase for the keystore (min 6 chars): '
-    read -r -s pass; printf '\n'
-    printf 'Repeat it: '
-    local again; read -r -s again; printf '\n'
-    [ "$pass" = "$again" ] || die "the passphrases did not match" 4
-    [ "${#pass}" -ge 6 ] || die "use at least 6 characters" 4
+    prompt_secret 'Choose a passphrase for the keystore (min 6 chars, not echoed): ' pass \
+      || die "no passphrase entered — no key was created" 4
+    local again
+    prompt_secret 'Repeat it: ' again || die "no passphrase entered — no key was created" 4
+    [ "$pass" = "$again" ] || die "the passphrases did not match — no key was created" 4
+    [ "${#pass}" -ge 6 ] || die "use at least 6 characters — no key was created" 4
   fi
 
   mkdir -p "$(dirname "$KEYSTORE")"
-  step "Creating the signing key"
-  "$KEYTOOL" -genkeypair -v \
+  # Both passwords reach keytool through the environment (-storepass:env): an
+  # argument would be readable in `ps` by every user on the machine.
+  if ! SPORE_KEYTOOL_PASS="$pass" "$KEYTOOL" -genkeypair -v \
     -keystore "$KEYSTORE" \
     -alias "$ALIAS" \
     -keyalg RSA -keysize 4096 -validity 10000 \
-    -storepass "$pass" -keypass "$pass" \
+    -storepass:env SPORE_KEYTOOL_PASS -keypass:env SPORE_KEYTOOL_PASS \
     -dname "CN=Spore-Music self-hosted, OU=Android, O=self-hosted, L=, ST=, C=" >/dev/null
+  then
+    die "keytool could not create the keystore at $KEYSTORE (its output is above)" 4
+  fi
   chmod 600 "$KEYSTORE"
 
   local fp; fp="$(fingerprint_of "$KEYSTORE" "$pass" "$ALIAS" || true)"
@@ -560,11 +706,30 @@ run_compile() {
 }
 
 run_build() {
-  step "Building Spore-Music APK v${VERSION}"
-  say "  versionCode ${VERSION_CODE} · ${APK_NAME}"
+  # Each banner is printed before the work it names. On a first build the gap
+  # between steps is minutes long, and output with no heading over it is exactly
+  # what "it has stopped" looks like from the outside.
+  step "1/4  Signing key"
+  say "  version ${VERSION} (versionCode ${VERSION_CODE}) · ${APK_NAME}"
 
+  if ! keystore_present; then
+    die "no signing key at $KEYSTORE. Create one first:
+    $(next_command --init-keystore)" 4
+  fi
+
+  # Asked for before the toolchain is probed and long before Gradle starts: a
+  # mistyped passphrase must cost a second, and a prompt behind a five-minute
+  # build is indistinguishable from a hang.
+  resolve_passphrase
+
+  step "2/4  Toolchain"
   find_java || { hint_java; die "no JDK found. Install one:
     $PKG_HINT_JAVA" 2; }
+  find_keytool || die "keytool not found — it ships with the JDK, so check \$JAVA_HOME" 2
+  # One keytool call, still before anything is built: a passphrase that does not
+  # open the keystore fails here rather than at the end of a Gradle build.
+  fingerprint_of "$KEYSTORE" "$PASSPHRASE" "$ALIAS" >/dev/null 2>&1 \
+    || die "the keystore at $KEYSTORE did not open with that passphrase (or has no alias '$ALIAS')" 4
   find_sdk || { hint_sdk; die "no Android SDK found (ANDROID_HOME unset and no SDK at the usual paths):
     $PKG_HINT_SDK" 2; }
   find_build_tools || { hint_sdk; die "no build-tools in $ANDROID_SDK:
@@ -574,26 +739,13 @@ run_build() {
     and Gradle cannot install it into an SDK directory it does not own.
     $PKG_HINT_SDK" 2; }
   find_apksigner || die "apksigner not found (expected in $BUILD_TOOLS)" 2
-  find_keytool || die "keytool not found — it ships with the JDK, so check \$JAVA_HOME" 2
   require_writable "$(dirname "$KEYSTORE")" "the signing key"
   require_writable "$OUT_DIR" "the APK"
+  say "  java        ${JAVA_BIN}  ${JAVA_VERSION_STR}"
+  say "  android sdk ${ANDROID_SDK}"
+  say "  keystore    ${KEYSTORE} (opens with the passphrase)"
 
-  if ! keystore_present; then
-    die "no signing key at $KEYSTORE. Create one first:
-    $(next_command --init-keystore)" 4
-  fi
-
-  local pass="${STORE_PASSWORD:-}"
-  if [ -z "$pass" ]; then
-    if [ -t 0 ]; then
-      printf 'Keystore passphrase: '
-      read -r -s pass; printf '\n'
-    else
-      die "no passphrase. Set STORE_PASSWORD, or run this in a terminal." 4
-    fi
-  fi
-  fingerprint_of "$KEYSTORE" "$pass" "$ALIAS" >/dev/null 2>&1 \
-    || die "the keystore at $KEYSTORE did not open with that passphrase (or has no alias '$ALIAS')" 4
+  step "3/4  Build (assembleRelease, signed)"
 
   # Refuse to clobber an existing build of the same version — see the header.
   mkdir -p "$OUT_DIR"
@@ -625,14 +777,16 @@ run_build() {
   [ -n "$API_URL" ] && gradle_args+=("-PAPI_BASE_URL=$API_URL")
 
   # The passphrase goes through the environment, not argv: it is read by
-  # app/build.gradle.kts and never appears in `ps`.
-  say "  gradle: assembleRelease (signed)…"
+  # app/build.gradle.kts and never appears in `ps`. This is the slow step, and
+  # its banner and its first line are printed before Gradle starts, so a build
+  # that takes minutes looks like work rather than a freeze.
+  say "  gradle: assembleRelease (signed) — compile, lint, package"
   (
     cd "$MOBILE_DIR"
     STORE_FILE="$KEYSTORE" \
-    STORE_PASSWORD="$pass" \
+    STORE_PASSWORD="$PASSPHRASE" \
     KEY_ALIAS="$ALIAS" \
-    KEY_PASSWORD="${KEY_PASSWORD:-$pass}" \
+    KEY_PASSWORD="${KEY_PASSWORD:-$PASSPHRASE}" \
       ./gradlew --no-daemon assembleRelease ${gradle_args+"${gradle_args[@]}"}
   ) || die "the Gradle build failed (its output is above).
   On its own:
@@ -640,6 +794,8 @@ run_build() {
 
   local built="$MOBILE_DIR/app/build/outputs/apk/release/app-release.apk"
   [ -f "$built" ] || die "no APK at $built — see the Gradle output above" 1
+
+  step "4/4  Verify and publish"
 
   # Verify the signer. A debug-signed or unsigned build must never be published:
   # it cannot update an existing install, and it hands anyone the ability to
@@ -673,7 +829,7 @@ run_build() {
     "$VERSION" "$VERSION_CODE" "$APK_NAME" "$(stat -c '%s' "$dest")" "$sha" "${signer:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     > "$dest.json" 2>/dev/null || warn "could not write $dest.json (the build itself is fine)"
 
-  step "Built"
+  step "Result"
   say "  file       $dest"
   say "  size       $size"
   say "  sha256     $sha"

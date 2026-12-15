@@ -9,10 +9,15 @@
 #
 # Signing: the release build is signed with YOUR key, supplied through the
 # environment (see docs/BUILD-APK.md). Nothing is committed by this script
-# except the version bump and the APK you built.
+# except the version bump and the APK you built. Type the passphrase rather than
+# putting it in the command: a value on the command line is in `ps` and in your
+# shell's history.
 #
-#   STORE_FILE=/path/to/release.jks STORE_PASSWORD=… KEY_ALIAS=… KEY_PASSWORD=… \
-#     bash scripts/release.sh 0.0.33
+#   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+#   export STORE_FILE=/path/to/release.jks STORE_PASSWORD KEY_ALIAS=spore-music
+#   export KEY_PASSWORD="$STORE_PASSWORD"
+#   bash scripts/release.sh <version>
+#   unset STORE_PASSWORD KEY_PASSWORD
 #
 # Optional environment:
 #   CLIENT_DEPLOY_DIR  copy the rebuilt client here (a directory your web server
