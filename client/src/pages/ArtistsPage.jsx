@@ -20,6 +20,11 @@ export default function ArtistsPage({ onNavigate, user }) {
   // would only ever filter the pages that happen to be loaded.
   const [sortBy, setSortBy] = useState('name');
   const [filterBy, setFilterBy] = useState('all');
+  // One seed per random selection, sent with both the list and the queue request so
+  // Play plays the order the list is showing. Without it each request draws its own
+  // permutation and the two disagree.
+  const newSeed = () => Math.random().toString(36).slice(2, 10);
+  const [seed, setSeed] = useState(newSeed);
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState('');
 
@@ -58,7 +63,12 @@ export default function ArtistsPage({ onNavigate, user }) {
     setQueueBusy(true);
     setQueueError('');
     try {
-      const data = await fetchArtistQueue({ sort: sortBy, filter: filterBy, shuffle: shuffle ? 1 : 0 });
+      const data = await fetchArtistQueue({
+        sort: sortBy,
+        filter: filterBy,
+        shuffle: shuffle ? 1 : 0,
+        ...(sortBy === 'random' ? { seed } : {}),
+      });
       const list = (data.tracks || []).filter(t => t.relative_path);
       // Silence here is what made a failing request look like a dead button.
       if (list.length === 0) setQueueError('Nothing to play in this list.');
@@ -82,7 +92,13 @@ export default function ArtistsPage({ onNavigate, user }) {
     if (sortBy === 'random' && page > 0) return;
     setLoadingArtists(true);
     try {
-      const data = await fetchArtists({ limit: 50, offset: page * 50, sort: sortBy, filter: filterBy });
+      const data = await fetchArtists({
+        limit: 50,
+        offset: page * 50,
+        sort: sortBy,
+        filter: filterBy,
+        ...(sortBy === 'random' ? { seed } : {}),
+      });
       const list = data.artists || data || [];
       const total = typeof data.total === 'number' ? data.total : null;
       // A random order has no stable pages: page 2 is a fresh draw, so it repeats
@@ -98,7 +114,7 @@ export default function ArtistsPage({ onNavigate, user }) {
     } finally {
       setLoadingArtists(false);
     }
-  }, [loadingArtists, hasMoreArtists, sortBy, filterBy]);
+  }, [loadingArtists, hasMoreArtists, sortBy, filterBy, seed]);
 
   // A new sort or filter is a different list: start again at page zero.
   useEffect(() => {
@@ -106,7 +122,7 @@ export default function ArtistsPage({ onNavigate, user }) {
     loadArtists(0, { reset: true });
     // loadArtists changes identity with sortBy/filterBy; this is the intended trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortBy, filterBy]);
+  }, [sortBy, filterBy, seed]);
 
   // ── Infinite scroll via IntersectionObserver ─────────
   useEffect(() => {
@@ -143,7 +159,12 @@ export default function ArtistsPage({ onNavigate, user }) {
           </select>
           <select
             value={sortBy}
-            onChange={e => setSortBy(e.target.value)}
+            onChange={e => {
+              const next = e.target.value;
+              // Set the seed before the sort, so the reload that follows uses it.
+              if (next === 'random') setSeed(newSeed());
+              setSortBy(next);
+            }}
             title="Sort artists"
             className="sm-select"
           >

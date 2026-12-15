@@ -22,6 +22,11 @@ router.get('/', requireSession, async (req, res) => {
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
     const sort = String(req.query.sort || 'name').toLowerCase();
     const filter = String(req.query.filter || 'all').toLowerCase();
+    // A random order the queue can reproduce. random() draws a *different* permutation
+    // in every query, so a list sorted by it and a queue built by it were two unrelated
+    // orders — the list looked random and played alphabetically. With a seed, both order
+    // by the same hash of (seed, artist id), so Play plays the order on screen.
+    const seed = String(req.query.seed || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
 
     // "Playable" is about files, not rows: an artist can have albums and track rows
     // whose relative_path is null — a folder scanned without a readable file — and
@@ -35,9 +40,9 @@ router.get('/', requireSession, async (req, res) => {
     const orderBy = {
       releases: 'latest_release DESC, a.name ASC',
       plays: 'play_count DESC, a.name ASC',
-      // Pagination over random() has no stable order; callers paging a random list
-      // will see items move. Asking for one page is the intended use.
-      random: 'random()',
+      // Seeded: stable across queries and requests, so the queue can match the list.
+      // Unseeded: a fresh permutation per request (paging it is meaningless anyway).
+      random: seed ? `md5('${seed}' || a.id::text)` : 'random()',
       name: 'a.name ASC',
     }[sort] || 'a.name ASC';
 
@@ -104,6 +109,12 @@ router.get('/queue', requireSession, async (req, res) => {
     const sort = String(req.query.sort || 'name').toLowerCase();
     const filter = String(req.query.filter || 'all').toLowerCase();
     const shuffle = ['1', 'true', 'yes'].includes(String(req.query.shuffle || '').toLowerCase());
+    // A random order the queue can reproduce. random() draws a *different* permutation
+    // in every query, so a list sorted by it and a queue built by it were two unrelated
+    // orders — the list looked random and played alphabetically. With a seed, both order
+    // by the same hash of (seed, artist id), so Play plays the order on screen.
+    const seed = String(req.query.seed || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || QUEUE_MAX, 1), QUEUE_MAX);
 
     // Aliases inside the CTE are spelled out (alb / trk) rather than t2/al: the shipped
@@ -115,9 +126,16 @@ router.get('/queue', requireSession, async (req, res) => {
       filter === 'no_audio' ? `HAVING ${playable} = 0` :
       filter === 'has_audio' ? `HAVING ${playable} > 0` : '';
 
+    // Every sort the list offers has an answer here. `random` was missing, so a random
+    // list played alphabetically: the list endpoint randomised and the queue fell back
+    // to name, and the two disagreed about what "the order you are looking at" means.
+    // Random *artists*, not random tracks — inside each artist the album and disc order
+    // stands, which is what the Shuffle button is for.
     const artistOrder = {
       releases: 'ar.latest_release DESC, ar.name ASC',
       plays: 'ar.play_count DESC, ar.name ASC',
+      // Same expression as the list, so the same seed yields the same artist order.
+      random: seed ? `md5('${seed}' || ar.id::text)` : 'ar.artist_rank ASC',
       name: 'ar.name ASC',
     }[sort] || 'ar.name ASC';
 
@@ -129,7 +147,10 @@ router.get('/queue', requireSession, async (req, res) => {
       `WITH artists_ranked AS (
          SELECT a.id, a.name,
                 CAST(COALESCE(MAX(alb.year), 0) AS integer) AS latest_release,
-                CAST(COALESCE(MAX(plays.plays), 0) AS integer) AS play_count
+                CAST(COALESCE(MAX(plays.plays), 0) AS integer) AS play_count,
+                -- One value per artist, because the query is grouped by artist: a
+                -- random *artist* order, not a random track order.
+                random() AS artist_rank
          FROM artists a
          LEFT JOIN albums alb ON alb.artist_id = a.id
          LEFT JOIN tracks trk ON trk.album_id = alb.id

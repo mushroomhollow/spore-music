@@ -153,13 +153,17 @@ class SporeMusicApi {
         limit: Int = 10,
         offset: Int = 0,
         sort: String = "name",
-        filter: String = "all"
+        filter: String = "all",
+        seed: String? = null
     ): ArtistListResponse {
         return client.get("/api/artists") {
             parameter("limit", limit)
             parameter("offset", offset)
             parameter("sort", sort)
             parameter("filter", filter)
+            // Only meaningful for sort=random: the same seed gives the same order as
+            // the queue request, so Play plays what the list shows.
+            seed?.let { parameter("seed", it) }
         }.body()
     }
 
@@ -167,12 +171,14 @@ class SporeMusicApi {
     suspend fun getArtistQueue(
         sort: String = "name",
         filter: String = "all",
-        shuffle: Boolean = false
+        shuffle: Boolean = false,
+        seed: String? = null
     ): TrackListResponse {
         return client.get("/api/artists/queue") {
             parameter("sort", sort)
             parameter("filter", filter)
             if (shuffle) parameter("shuffle", 1)
+            seed?.let { parameter("seed", it) }
         }.body()
     }
 

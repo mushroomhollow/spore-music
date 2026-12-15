@@ -20,14 +20,23 @@ class MusicRepository(
         limit: Int = ARTISTS_PAGE_SIZE,
         offset: Int = 0,
         sort: String = "name",
-        filter: String = "all"
+        filter: String = "all",
+        seed: String? = null
     ): List<Artist> {
-        return api.getArtists(limit, offset, sort, filter).artists
+        return api.getArtists(limit, offset, sort, filter, seed).artists
     }
 
-    /** Every playable track, in the order the All Artists list is sorted. */
-    suspend fun getArtistQueue(sort: String, filter: String, shuffle: Boolean = false): List<Track> {
-        return api.getArtistQueue(sort, filter, shuffle).tracks
+    /**
+     * Every playable track, in the order the All Artists list is sorted. [seed] makes a
+     * random order reproducible across the two calls.
+     */
+    suspend fun getArtistQueue(
+        sort: String,
+        filter: String,
+        shuffle: Boolean = false,
+        seed: String? = null
+    ): List<Track> {
+        return api.getArtistQueue(sort, filter, shuffle, seed).tracks
     }
 
     suspend fun getArtistDetail(id: String): ArtistDetailResponse {

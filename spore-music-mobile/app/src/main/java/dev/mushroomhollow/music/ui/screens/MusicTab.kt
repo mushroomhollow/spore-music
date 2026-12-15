@@ -49,6 +49,9 @@ private data class MusicNav(
     val tracks: List<Track> = emptyList()
 )
 
+/** A short seed for a reproducible random artist order: the list and the queue must agree. */
+private fun newSortSeed(): String = (0..Int.MAX_VALUE).random().toString(36)
+
 @Composable
 fun MusicTab(
     repository: MusicRepository,
@@ -71,6 +74,9 @@ fun MusicTab(
     var sortBy by remember { mutableStateOf("name") }
     var filterBy by remember { mutableStateOf("all") }
     var sortedArtists by remember { mutableStateOf<List<Artist>?>(null) }
+    // One seed per random selection, sent to both the list and the queue so the two
+    // agree on the order. Without it each request draws its own permutation.
+    var sortSeed by remember { mutableStateOf(newSortSeed()) }
     var queueBusy by remember { mutableStateOf(false) }
     val defaultOrder = sortBy == "name" && filterBy == "all"
 
@@ -81,7 +87,13 @@ fun MusicTab(
         }
         queueBusy = true
         try {
-            sortedArtists = repository.getArtists(limit = 500, offset = 0, sort = sortBy, filter = filterBy)
+            sortedArtists = repository.getArtists(
+                limit = 500,
+                offset = 0,
+                sort = sortBy,
+                filter = filterBy,
+                seed = sortSeed.takeIf { sortBy == "random" }
+            )
         } catch (_: Exception) {
             sortedArtists = emptyList()
         } finally {
@@ -96,7 +108,10 @@ fun MusicTab(
     val playAllArtists: (Boolean) -> Unit = { shuffle ->
         scope.launch {
             try {
-                val list = repository.getArtistQueue(sortBy, filterBy, shuffle)
+                val list = repository.getArtistQueue(
+                    sortBy, filterBy, shuffle,
+                    seed = sortSeed.takeIf { sortBy == "random" }
+                )
                 // resolveUri hits the download database per track (and blocks on it), so
                 // a whole-library queue resolves off the main thread — 5000 of those on
                 // it is an ANR, not a slow start.
@@ -216,7 +231,11 @@ fun MusicTab(
             sortBy = sortBy,
             filterBy = filterBy,
             busy = queueBusy,
-            onSort = { sortBy = it },
+            onSort = {
+                // The seed first, so the reload that follows uses it.
+                if (it == "random") sortSeed = newSortSeed()
+                sortBy = it
+            },
             onFilter = { filterBy = it },
             onPlay = { playAllArtists(false) },
             onShuffle = { playAllArtists(true) }
