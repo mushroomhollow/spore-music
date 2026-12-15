@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.0.61] — 2026-12-15
+
+### Fixed
+
+- **The `export` was still missing from seven more blocks that print the
+  sequence.** 0.0.60 fixed the three sites that had been reported and its note
+  said "three documents". The same omission is in §3.2 of `docs/BUILD-APK.md`
+  (both the key-creation and the build block — the arrangement the docs
+  recommend for a managed host), in `docs/DOCKER.md`, in `build-apk.sh`'s own
+  header and `--help` examples, and in the two hints a build prints from inside
+  the container when it finds no key or exits `--check`. Every one of them now
+  exports `STORE_PASSWORD` between the prompt and the run, so every recipe the
+  project prints is in the same order.
+
+### Notes
+
+- No server file, Kotlin, resource or asset changed. `versionCode` is 63.
+
 ## [0.0.60] — 2026-12-15
 
 ### Fixed
