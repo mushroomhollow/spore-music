@@ -42,6 +42,20 @@ function toInt(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/**
+ * A yes/no setting. Accepts a real boolean from the config file and the usual
+ * spellings from an environment variable; anything unrecognised keeps the
+ * fallback, so a typo can never switch a feature on by accident.
+ */
+function toBool(value, fallback = false) {
+  if (typeof value === 'boolean') return value;
+  if (value === undefined || value === null || value === '') return fallback;
+  const text = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(text)) return true;
+  if (['false', '0', 'no', 'off'].includes(text)) return false;
+  return fallback;
+}
+
 /** A list setting: comma-separated in the environment, an array in the file. */
 function toList(value) {
   if (value === undefined || value === null || value === '') return [];
@@ -138,6 +152,23 @@ const config = {
   // First-run setup: a fixed token is optional. Leave it unset and one is
   // generated once, printed at boot and deleted when setup completes.
   setupToken: pick('SETUP_TOKEN', 'setup', 'token', ''),
+
+  // Usage reporting to an admin console (spore-admin docs/METRICS-API.md).
+  //
+  // OFF unless all three of enabled, url and key are present — a fresh clone, a
+  // fork and a self-hoster with no console must send nothing, ever. There is no
+  // default URL: the console address is configuration, never a code constant.
+  // The key belongs in the deployment's environment; it is never shipped here.
+  metrics: {
+    enabled: toBool(pick('METRICS_ENABLED', 'metrics', 'enabled', false)),
+    url: String(pick('METRICS_URL', 'metrics', 'url', '') || '').trim(),
+    key: String(pick('METRICS_KEY', 'metrics', 'key', '') || '').trim(),
+    periodSeconds: toInt(pick('METRICS_PERIOD', 'metrics', 'periodSeconds', 60), 60),
+    // A separate decision from reporting at all: with it on a report names each
+    // logged-in user's request and view counts, with it off (the default, and
+    // what the public documentation promises) a report identifies nobody.
+    includeUsers: toBool(pick('METRICS_INCLUDE_USERS', 'metrics', 'includeUsers', false)),
+  },
 
   // Writable state that is not the library: the generated session secret and,
   // by default, the logs.

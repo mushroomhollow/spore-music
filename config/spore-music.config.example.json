@@ -28,6 +28,13 @@
     "storage": {
       "dataDir": "",
       "logDir": ""
+    },
+    "metrics": {
+      "enabled": false,
+      "url": "",
+      "key": "",
+      "periodSeconds": 60,
+      "includeUsers": false
     }
   },
 

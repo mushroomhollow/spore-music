@@ -7,8 +7,47 @@ const { version: appVersion } = require('../config/version');
 const pool = require('./db/pool');
 const logger = require('./lib/logger');
 const { requireSession } = require('./modules/auth/middleware');
+const { findSession } = require('./modules/auth/service');
+const { resolveClientIp } = require('./lib/net');
+const { createCollector } = require('./lib/metricsCollector');
+const createMetricsRouter = require('./modules/metrics/routes');
 
 const app = express();
+
+// ── Usage reporting ───────────────────────────────────────────
+// Inert (a passthrough, and no timer at all) unless the deployment configured a
+// URL *and* a key and switched it on, so this costs one function call per
+// request on every install that never opted in. Mounted before the routers so
+// every request is seen; it only counts, it never answers one.
+//
+// `identifyClient` is the same trusted-proxy decision the session and blacklist
+// code uses: forwarding headers are believed only from a peer in TRUSTED_PROXIES.
+// Without that, every visit is the web container's address and `visitors` stays
+// at 1 — the honest, useless number rather than a forgeable one.
+//
+// The collector and the beacon talk to a `log`/`warn` pair; this app's logger
+// has levels. One adapter keeps telemetry in the same rotating file as the rest.
+const metricsLogger = {
+  log: (message) => logger.info(message),
+  warn: (message) => logger.warn(message),
+};
+
+const metrics = createCollector({
+  ...config.metrics,
+  logger: metricsLogger,
+  // Additive on the wire (the console ignores unknown fields), useful on its
+  // dashboard: which app version produced a number.
+  appVersion,
+  identifyClient: (req) => resolveClientIp(req, config.trustedProxies),
+  // Resolves a session cookie to a username, for metrics.includeUsers. The
+  // collector calls this at most once per session per five minutes and counts
+  // anonymously until it knows — a database query does not belong on every
+  // request just to label a number.
+  resolveUser: async (token) => {
+    const session = await findSession(token);
+    return session ? session.username : null;
+  },
+});
 
 // ── Middleware ────────────────────────────────────────────────
 // CORS is only mounted when an origin is configured: the shipped shapes serve
@@ -22,6 +61,10 @@ if (config.corsOrigin) {
 }
 app.use(express.json());
 app.use(cookieParser(config.sessionSecret));
+
+// Counting first, so it sees every request that reaches this process. It adds a
+// `finish` listener and nothing else on the response path.
+app.use(metrics.middleware);
 
 // ── Load Portable Modules ────────────────────────────────────
 // Each module exports { router, ... } mounted at its prefix.
@@ -97,6 +140,19 @@ const setupRoutes = require('./modules/setup/routes');
 const { announceSetup } = require('./modules/setup/service');
 app.use('/api/setup', setupRoutes);
 
+// ── Usage reporting: the view beacon ────────────────────────
+// The SPA has no router, so the client is the only thing that knows which screen
+// was opened. This records it into the same per-minute window the report timer
+// empties; with reporting off it answers 204 and does nothing.
+app.use(
+  '/api/metrics',
+  createMetricsRouter(metrics, {
+    resolveSession: findSession,
+    identifyClient: (req) => resolveClientIp(req, config.trustedProxies),
+    logger,
+  })
+);
+
 // ── Health Check ─────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', version: appVersion, env: config.env });
@@ -143,6 +199,8 @@ app.use((err, req, res, next) => {
 // ── Start ────────────────────────────────────────────────────
 app.listen(config.port, async () => {
   logger.info(`[Spore-Music] Server running on port ${config.port} (${config.env})`);
+  // Starts the report timer, or logs why it is off. Never throws.
+  metrics.start();
   try {
     // A fresh database has no account: print the one-time setup token (and
     // nothing else — there is no seeded admin any more).

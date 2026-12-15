@@ -5,6 +5,7 @@ import PlayerBar from '../modules/player/PlayerBar';
 import NowPlaying from '../modules/player/NowPlaying';
 import NowPlayingBar from '../modules/player/NowPlayingBar';
 import SettingsModal from '../modules/settings/SettingsModal';
+import { reportView } from '../modules/metrics/beacon';
 import { logout } from '../modules/auth/api';
 import { fetchPlaylists } from '../api/playlists';
 import api from '../api/client';
@@ -130,6 +131,13 @@ export default function Dashboard({ user, onLogout }) {
   };
 
   useEffect(() => { loadPlaylists(); }, []);
+
+  // Which screen this is, for the usage report. The UI has no router, so this is
+  // the only place that knows; the beacon never blocks, and with reporting off
+  // the server discards it. Settings is a modal over a screen, so it is reported
+  // when it opens rather than replacing the screen underneath.
+  useEffect(() => { reportView(activePage); }, [activePage]);
+  useEffect(() => { if (showSettings) reportView('settings'); }, [showSettings]);
 
   const navigate = (page, params = {}) => {
     setActivePage(page);

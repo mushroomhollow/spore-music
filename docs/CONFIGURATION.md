@@ -29,7 +29,9 @@ It is gitignored, and it holds the database password — keep it like a secret.
                   "audiobookPath": "/srv/spore-music/library/audiobooks",
                   "podcastPath": "/srv/spore-music/library/podcasts",
                   "scanBatchSize": 50 },
-    "storage":  { "dataDir": "", "logDir": "" }
+    "storage":  { "dataDir": "", "logDir": "" },
+    "metrics":  { "enabled": false, "url": "", "key": "", "periodSeconds": 60,
+                  "includeUsers": false }
   },
   "development": { "server": { "port": 3071 } },
   "production":  {}
@@ -143,6 +145,25 @@ The token is one-time: `POST /api/setup` refuses with `409` once any user exists
 so it cannot be replayed to add accounts. The browser that ran setup is signed in
 through the ordinary device-token flow — its IP is deliberately not whitelisted,
 because an IP is not an authorisation.
+
+## Usage reporting
+
+Optional, off by default, and described in full in [`METRICS.md`](METRICS.md).
+Nothing is sent unless **all three** of `enabled`, a `url` and a `key` are
+present; there is no default console address in the code. The `url` is the
+console's ingest endpoint and includes its schema path (`/api/v1/`), and the key
+belongs in the deployment's environment rather than a file in the repository.
+
+| File key | Env var | Default | Meaning |
+|---|---|---|---|
+| `metrics.enabled` | `METRICS_ENABLED` | `false` | Report at all |
+| `metrics.url` | `METRICS_URL` | empty | Console endpoint, including `/api/v1/`. Non-`http(s)` values disable reporting |
+| `metrics.key` | `METRICS_KEY` | empty | This app's key. Environment only |
+| `metrics.periodSeconds` | `METRICS_PERIOD` | `60` | Seconds between reports (clamped to 30–3600) |
+| `metrics.includeUsers` | `METRICS_INCLUDE_USERS` | `false` | Add per-user request and view counts. Off means a report names nobody |
+
+Visitor counting reuses `server.trustedProxies`: forwarded headers are believed
+only from a peer on that list, so a client cannot invent visits.
 
 ## Other
 
