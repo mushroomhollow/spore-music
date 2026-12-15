@@ -137,6 +137,12 @@ the container gets an empty string and `build` stops with the same message that
 told you to type it. `unset` takes it back out of the environment when the
 command returns.
 
+**If step 1 fails, nothing below it can run.** The image build — no disk for
+the 2–3 GB, a registry or proxy that will not serve the base images, an
+architecture the image does not cover — happens before anything that compiles
+the app. Step 4 then cannot start at all, and the error you are reading belongs
+to the image build, not to the APK: no key and no Gradle have been involved yet.
+
 **What you see.** Docker prints a couple of lines as it creates the container,
 then the script prints a banner before each piece of work — the banner is
 there first, never after the fact:
@@ -159,6 +165,18 @@ there first, never after the fact:
   sha256     <hash>
   signed by  CN=…
 ```
+
+**How long it takes.** The image in step 1 is a ~2–3 GB pull; on a slow link
+that alone can outlast a build. The build itself is several minutes with a warm
+`gradle-cache` volume and longer the first time, when Gradle downloads its
+distribution, the Android Gradle Plugin, Kotlin and the project's dependencies —
+roughly five to fifteen minutes on a normal connection, more on a slow one.
+Gradle prints a line as it reaches each task (`> Task :app:…`) and download
+lines as they run, so output that keeps arriving is progress; the `3/4 Build`
+banner and its `gradle: assembleRelease` line are printed before Gradle starts
+and stay at the top of it. Quiet stretches are normal — a download or the lint
+pass can print nothing for a minute — but a first build that shows no new line
+for several minutes is usually the network, not the compiler.
 
 | Step | What happens in it |
 |---|---|
