@@ -93,9 +93,10 @@ What it costs:
 - **`Override metadata`** (Settings → Library) cannot write tags back, so leave it
   off; a metadata pass on a read-only library never settles.
 - **Deleting from the app** fails — remove files on the storage side.
-- **Cover art** is unaffected: the scan adopts a `cover.jpg` already in the folder,
-  and fetches one from Deezer or Audible when the folder has none. Art lives in the
-  database, not next to the media.
+- **Cover art** works for whatever the folders already hold: the scan adopts a
+  `cover.jpg` with no write at all. A cover it fetches from Deezer or Audible is
+  written into the folder as `cover.jpg`, which read-only media cannot take — so
+  adoption is the path that works, and on a curated library it is the common one.
 
 Nothing the app writes for itself belongs in the library: the session secret and
 logs live in `appdata`, and a database dump is yours to take (§8).
