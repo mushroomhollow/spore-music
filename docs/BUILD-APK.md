@@ -49,6 +49,11 @@ has no `keytool` at all.
 
 ## 3. Build
 
+Before a build, `./scripts/build-apk.sh --compile` compiles the release variant without
+touching the signing key — no keystore, no passphrase, no phone. Every Kotlin error in the
+tree is reported in one pass, so it is the cheapest way to answer "does this tree build?"
+and the right first step after a pull.
+
 The release build reads the key from the environment — nothing is stored in the
 repository:
 

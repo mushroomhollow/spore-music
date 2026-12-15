@@ -10,6 +10,7 @@
 #
 #   build-apk.sh --check [--json]   is this machine ready to build?
 #   build-apk.sh --init-keystore    create the signing key (once)
+#   build-apk.sh --compile          compile the release variant — no key, no signing
 #   build-apk.sh build              build, sign, verify, place
 #
 # Exit codes — --check: 0 ready · 2 missing toolchain · 3 missing keystore
@@ -150,6 +151,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --check)         MODE="check" ;;
     --init-keystore) MODE="init-keystore" ;;
+    --compile)       MODE="compile" ;;
     build)           MODE="build" ;;
     --keystore)      KEYSTORE="${2:?--keystore needs a path}"; shift ;;
     --alias)         ALIAS="${2:?--alias needs a name}"; shift ;;
@@ -478,6 +480,9 @@ run_check() {
     say ""
     say "  Ready to build:"
     say "    $(next_command build)"
+    say ""
+    say "  To prove the app compiles first — no key, no signing, a couple of minutes:"
+    say "    $(next_command --compile)"
   fi
   exit "$exit_code"
 }
@@ -534,6 +539,26 @@ run_init_keystore() {
 }
 
 # ─── Mode: build ─────────────────────────────────────────────────────────────
+# ─── Mode: --compile ────────────────────────────────────────────────────────
+# Compilation does not touch the signing key, so this answers "does the app build?"
+# on any machine, in a couple of minutes, without a key, a phone or an operator. Every
+# Kotlin error in the tree is reported in one pass, which is what makes it worth running
+# before a build instead of discovering the same thing through a signing prompt and a
+# failed assembleRelease.
+run_compile() {
+  find_java || die "no JDK on this machine — see --check (or use the container)" 2
+  find_sdk  || die "no Android SDK on this machine — see --check (or use the container)" 2
+  wrapper_state || die "the Gradle wrapper cannot start — see --check" 5
+
+  step "Compiling the release variant"
+  say "  gradle: :app:compileReleaseKotlin (no signing, no key needed)…"
+  ( cd "$MOBILE_DIR" && ./gradlew --no-daemon :app:compileReleaseKotlin ) \
+    || die "compilation failed (its output is above).
+  Nothing here needs the signing key, so this can be run at any time:" 1
+  say ""
+  say "  The app compiles."
+}
+
 run_build() {
   step "Building Spore-Music APK v${VERSION}"
   say "  versionCode ${VERSION_CODE} · ${APK_NAME}"
@@ -663,5 +688,6 @@ run_build() {
 case "$MODE" in
   check)         run_check ;;
   init-keystore) run_init_keystore ;;
+  compile)       run_compile ;;
   build)         run_build ;;
 esac
