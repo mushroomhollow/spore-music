@@ -56,8 +56,11 @@ Then open `http://<host>:8080`. Full guide, including a Proxmox VM or LXC:
 [docs/DOCKER.md](docs/DOCKER.md).
 
 To build the Android app without installing a JDK or the Android SDK on any
-machine — `docker compose --profile build run --rm builder build`, then download
-it from Settings → Mobile App; see [docs/BUILD-APK.md](docs/BUILD-APK.md) §3.1.
+machine — ask for the passphrase on the host, then
+`docker compose --profile build run --rm -T builder build` (`-T` keeps docker from
+taking your terminal over; with no terminal in the container the passphrase has
+to be typed first) — then download it from Settings → Mobile App; see
+[docs/BUILD-APK.md](docs/BUILD-APK.md) §3.1.
 
 ## Quick start (without Docker)
 

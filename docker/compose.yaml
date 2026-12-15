@@ -109,9 +109,18 @@ services:
   # with the deployment — but it is behind a profile, so `docker compose up`
   # never pulls it and the app images stay Node-only.
   #
-  #   docker compose --profile build run --rm builder --check
-  #   docker compose --profile build run --rm builder --init-keystore   # once
-  #   STORE_PASSWORD=… docker compose --profile build run --rm builder build
+  #   docker compose --profile build run --rm -T builder --check
+  #   read -rsp 'New keystore passphrase: ' STORE_PASSWORD; echo
+  #   docker compose --profile build run --rm -T builder --init-keystore   # once
+  #   read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo
+  #   docker compose --profile build run --rm -T builder build
+  #   unset STORE_PASSWORD
+  #
+  # -T is not decoration: without it `run` allocates a pseudo-TTY, which takes
+  # the operator's terminal over and hides piped output. With -T there is no
+  # terminal in the container to prompt on, which is why the passphrase is asked
+  # for on the host first (and why build-apk.sh fails fast, with exit 4, if it
+  # is asked to build without one).
   #
   # See docs/BUILD-APK.md §3.1. The repository is bind-mounted, so the script,
   # your key and the finished APK are the host's own files; it runs as PUID:PGID

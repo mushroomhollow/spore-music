@@ -40,8 +40,17 @@ Building your own Android app needs the `build` profile, which is opt-in and
 never part of a plain `up`:
 
 ```bash
-docker compose --profile build run --rm builder --init-keystore   # once
-STORE_PASSWORD='…' docker compose --profile build run --rm builder build
+docker compose --profile build run --rm -T builder --init-keystore   # once
+docker compose --profile build run --rm -T builder build
+```
+
+`-T` is deliberate: without it `docker compose run` allocates a pseudo-TTY,
+which takes your terminal over and swallows output that is being piped. With no
+terminal in the container, the passphrase is typed on the host first:
+
+```bash
+read -rsp 'Keystore passphrase: ' STORE_PASSWORD; echo   # before either command
+unset STORE_PASSWORD                                     # after it
 ```
 
 The APK is written into `client/public/apk/` and served at `/apk/…` straight
@@ -274,7 +283,7 @@ runs gives you a torn backup. Use `pg_dump` (above), or stop the stack first.
 | `keyctl: Operation not permitted` in an LXC | Add `keyctl=1` to the container's features — this stack does not need it otherwise |
 | `mount error(1): Operation not permitted` mounting a NAS share in an LXC | The mount is being attempted inside an unprivileged container, where CIFS cannot work at all — `mount=cifs` only applies to privileged containers. Mount on the Proxmox host and bind it in; §7.1 has the idmapped form (this error and the `keyctl` one look alike and have opposite fixes) |
 | `BuildKit is enabled but the buildx component is missing` | The CLI is there, the plugin is not: build with `DOCKER_BUILDKIT=0 docker compose up -d --build` — the Dockerfile works on the classic builder too |
-| `no such service: builder` | The builder is behind a profile: every command that names it needs `--profile build` (`docker compose --profile build run --rm builder build`) |
+| `no such service: builder` | The builder is behind a profile: every command that names it needs `--profile build` (`docker compose --profile build run --rm -T builder build`) |
 | `The SDK directory is not writable` in the builder | The image's Android platform disagrees with the project's `compileSdk`, so Gradle tries to install the right one. Rebuild with `--build-arg ANDROID_PLATFORM=android-<compileSdk>`. Note this is *not* a licence problem, despite what the message looks like |
 | Signed in, but Users, Access Codes, Artists and Albums are all empty and Settings → Library is blank | The session cookie was never stored. Since 0.0.33 the cookie's `Secure` flag follows the request, so this means the request looked like plain HTTP: whatever terminates TLS in front must pass `X-Forwarded-Proto: https`. The bundled nginx preserves it (and the plain-HTTP case works, which is why this is no longer expected on the documented first-run path) |
 | Settings → Mobile App still shows the build commands after a successful build | It offers an APK for the version the server reports, at `client/public/apk/spore-music-v<version>.apk`. Confirm the filename's version matches, then reload — the check is a request to `/apk/…`, so a page loaded before the build needs refreshing |
