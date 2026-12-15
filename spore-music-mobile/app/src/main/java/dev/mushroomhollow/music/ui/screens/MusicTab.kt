@@ -61,6 +61,44 @@ fun MusicTab(
     var musicNav by remember { mutableStateOf(MusicNav()) }
     val artistListState = rememberLazyListState()
 
+    // Sort and filter are server-side: the artist list is paginated, so reordering
+    // only what happens to be loaded would sort a page, not the library.
+    var sortBy by remember { mutableStateOf("name") }
+    var filterBy by remember { mutableStateOf("all") }
+    var sortedArtists by remember { mutableStateOf<List<Artist>?>(null) }
+    var queueBusy by remember { mutableStateOf(false) }
+    val defaultOrder = sortBy == "name" && filterBy == "all"
+
+    LaunchedEffect(sortBy, filterBy) {
+        if (sortBy == "name" && filterBy == "all") {
+            sortedArtists = null
+            return@LaunchedEffect
+        }
+        queueBusy = true
+        sortedArtists = try {
+            repository.getArtists(limit = 500, offset = 0, sort = sortBy, filter = filterBy)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        queueBusy = false
+    }
+
+    // Play and Shuffle take the whole list in the order shown; the server builds the
+    // queue so nothing here reorders it.
+    val playAllArtists: (Boolean) -> Unit = { shuffle ->
+        scope.launch {
+            try {
+                val list = repository.getArtistQueue(sortBy, filterBy, shuffle)
+                val playable = list.mapNotNull { t ->
+                    t.relativePath?.let { t to downloader.resolveUri(t, repository.streamUrl(t.id)) }
+                }
+                if (playable.isNotEmpty()) {
+                    player.playWithMetadata(playable.map { it.second }, playable.map { it.first })
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     // Back walks up one breadcrumb level: tracks → album list → artist list.
     // Lower priority than nothing, higher than the sub-tab step in
     // DashboardScreen, which is composed before this tab.
@@ -159,9 +197,30 @@ fun MusicTab(
         }
     }
 
+    // ── Sort / filter / play ──────────────────────────────
+    if (musicNav.artist == null) {
+        SortFilterBar(
+            sortBy = sortBy,
+            filterBy = filterBy,
+            busy = queueBusy,
+            onSort = { sortBy = it },
+            onFilter = { filterBy = it },
+            onPlay = { playAllArtists(false) },
+            onShuffle = { playAllArtists(true) }
+        )
+    }
+
     // ── Content ───────────────────────────────────────────
     if (musicNav.artist == null) {
-        ArtistListView(artists, isLoadingMore, errorMessage, allArtistsLoaded, artistListState, repository) { artist ->
+        ArtistListView(
+            sortedArtists ?: artists,
+            isLoadingMore,
+            errorMessage,
+            allArtistsLoaded,
+            artistListState,
+            repository,
+            splitSections = defaultOrder
+        ) { artist ->
             scope.launch {
                 try {
                     val detail = repository.getArtistDetail(artist.id)
@@ -194,6 +253,7 @@ private fun ArtistListView(
     allArtistsLoaded: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
     repository: MusicRepository,
+    splitSections: Boolean = true,
     onArtistClick: (Artist) -> Unit
 ) {
     // Artists with at least one file on disk (some track has a relative_path)
@@ -201,8 +261,11 @@ private fun ArtistListView(
     // artist has no tracks at all. No-file artists sink to a separate
     // alphabetical section at the bottom. The server already orders by name,
     // so splitting preserves alphabetical order within each section.
-    val artistsWithFiles = artists.filter { it.trackCount - it.missingTracks > 0 }
-    val artistsNoFiles = artists.filter { it.trackCount - it.missingTracks <= 0 }
+    // The "No Files" section belongs to name order with no filter: under any other
+    // sort it would contradict the order on screen, and the filter is what selects
+    // those artists now.
+    val artistsWithFiles = if (splitSections) artists.filter { it.trackCount - it.missingTracks > 0 } else artists
+    val artistsNoFiles = if (splitSections) artists.filter { it.trackCount - it.missingTracks <= 0 } else emptyList()
 
     LazyColumn(
         state = listState,
@@ -231,6 +294,87 @@ private fun ArtistListView(
             }
             items(artistsNoFiles) { artist ->
                 ArtistTile(artist, repository, onArtistClick)
+            }
+        }
+    }
+}
+
+/**
+ * Sort, filter, Play and Shuffle for the artist list, all glyphs on the right.
+ *
+ * The two menus name the current choice; the buttons ask the server for the queue in
+ * that same order, so the list and the playback can never disagree.
+ */
+@Composable
+private fun SortFilterBar(
+    sortBy: String,
+    filterBy: String,
+    busy: Boolean,
+    onSort: (String) -> Unit,
+    onFilter: (String) -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit
+) {
+    val sorts = listOf(
+        "name" to "Name",
+        "releases" to "Newest release",
+        "plays" to "Most played",
+        "random" to "Random"
+    )
+    val filters = listOf(
+        "all" to "All artists",
+        "has_audio" to "With tracks",
+        "no_audio" to "No playable tracks"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MenuChip(
+            label = sorts.firstOrNull { it.first == sortBy }?.second ?: "Name",
+            options = sorts,
+            onSelect = onSort
+        )
+        MenuChip(
+            label = filters.firstOrNull { it.first == filterBy }?.second ?: "All artists",
+            options = filters,
+            onSelect = onFilter
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        FilledTonalButton(
+            onClick = onPlay,
+            enabled = !busy,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Play all artists in this order")
+        }
+        OutlinedButton(
+            onClick = onShuffle,
+            enabled = !busy,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Icon(Icons.Default.Shuffle, contentDescription = "Shuffle all artists")
+        }
+    }
+}
+
+@Composable
+private fun MenuChip(label: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.height(32.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
             }
         }
     }
@@ -356,9 +500,7 @@ private fun AlbumTracksView(
                     },
                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play All")
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play this album")
                 }
                 OutlinedButton(
                     onClick = {

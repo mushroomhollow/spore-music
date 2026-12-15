@@ -16,8 +16,18 @@ const val MEDIA_PAGE_SIZE = 20
 class MusicRepository(
     private val api: SporeMusicApi = SporeMusicApi()
 ) {
-    suspend fun getArtists(limit: Int = ARTISTS_PAGE_SIZE, offset: Int = 0): List<Artist> {
-        return api.getArtists(limit, offset).artists
+    suspend fun getArtists(
+        limit: Int = ARTISTS_PAGE_SIZE,
+        offset: Int = 0,
+        sort: String = "name",
+        filter: String = "all"
+    ): List<Artist> {
+        return api.getArtists(limit, offset, sort, filter).artists
+    }
+
+    /** Every playable track, in the order the All Artists list is sorted. */
+    suspend fun getArtistQueue(sort: String, filter: String, shuffle: Boolean = false): List<Track> {
+        return api.getArtistQueue(sort, filter, shuffle).tracks
     }
 
     suspend fun getArtistDetail(id: String): ArtistDetailResponse {

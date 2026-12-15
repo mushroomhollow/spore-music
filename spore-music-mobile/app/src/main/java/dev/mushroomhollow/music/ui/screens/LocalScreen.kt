@@ -612,7 +612,7 @@ private fun MusicContent(
                         if (firstAlbum != null && firstTrack != null) scope.launch { downloader.recordPlay(firstTrack, currentArtist.name, firstAlbum.name) }
                     }
                 }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${currentArtist.albums.sumOf { it.tracks.size }} tracks)")
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                 }
                 // Local files: the one shuffle the device does itself (see AGENTS.md).
                 OutlinedButton(onClick = {
@@ -655,7 +655,7 @@ private fun MusicContent(
                         currentAlbum.tracks.firstOrNull()?.let { scope.launch { downloader.recordPlay(it, currentArtist?.name ?: "", currentAlbum.name) } }
                     }
                 }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${currentAlbum.tracks.size} tracks)")
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                 }
                 OutlinedButton(onClick = {
                     val shuffled = currentAlbum.tracks.shuffled()
@@ -726,7 +726,7 @@ private fun PlaylistsContent(
                             playlist.tracks.firstOrNull()?.let { scope.launch { downloader.recordPlay(it, playlist.name, "") } }
                         }
                     }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${playlist.tracks.size} tracks)")
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                     }
                     OutlinedButton(onClick = {
                         val shuffled = playlist.tracks.shuffled()
@@ -927,7 +927,7 @@ private fun LocalPodcastsContent(
                         val startPosMs = if (resumeIdx >= 0) (queue[resumeIdx].positionSeconds * 1000).toLong() else 0L
                         playQueue(startIdx, startPosMs)
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${queue.size} episodes)")
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                     }
                 }
                 items(queue, key = { it.episodeId }) { ep ->
@@ -1058,7 +1058,7 @@ private fun LocalAudiobooksContent(
                         val startPosMs = if (resumeIdx >= 0) (queue[resumeIdx].positionSeconds * 1000).toLong() else 0L
                         playQueue(startIdx, startPosMs)
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play (${queue.size} files)")
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                     }
                 }
                 items(queue, key = { it.fileId }) { file ->

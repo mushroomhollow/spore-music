@@ -149,10 +149,30 @@ class SporeMusicApi {
 
     // ── Artists ────────────────────────────────────────────────
 
-    suspend fun getArtists(limit: Int = 10, offset: Int = 0): ArtistListResponse {
+    suspend fun getArtists(
+        limit: Int = 10,
+        offset: Int = 0,
+        sort: String = "name",
+        filter: String = "all"
+    ): ArtistListResponse {
         return client.get("/api/artists") {
             parameter("limit", limit)
             parameter("offset", offset)
+            parameter("sort", sort)
+            parameter("filter", filter)
+        }.body()
+    }
+
+    /** Every playable track, in the order the All Artists list is sorted. */
+    suspend fun getArtistQueue(
+        sort: String = "name",
+        filter: String = "all",
+        shuffle: Boolean = false
+    ): TrackListResponse {
+        return client.get("/api/artists/queue") {
+            parameter("sort", sort)
+            parameter("filter", filter)
+            if (shuffle) parameter("shuffle", 1)
         }.body()
     }
 

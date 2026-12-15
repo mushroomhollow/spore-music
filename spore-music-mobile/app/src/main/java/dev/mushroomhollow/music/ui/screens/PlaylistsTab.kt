@@ -174,9 +174,7 @@ private fun PlaylistTracksView(
                     },
                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play All")
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play this playlist")
                 }
                 OutlinedButton(
                     onClick = {
