@@ -218,8 +218,10 @@ async function run(job, settings) {
 
     // The folder's own cover first, before anything external is considered: a
     // library curated by hand shows its own art with no network call and no
-    // write, and a read-only one can show art at all.
-    if (await shared.adoptExistingCover({ dirAbs: ar.dirAbs, relDir: ar.folder, table: 'artists', id: ar.row.id }) === 'adopted') {
+    // write, and a read-only one can show art at all. Asked only when the
+    // database holds no cover yet: re-adopting one already recorded would cost a
+    // stat and an UPDATE on every scan, forever.
+    if (!ar.row.has_cover_art && await shared.adoptExistingCover({ dirAbs: ar.dirAbs, relDir: ar.folder, table: 'artists', id: ar.row.id }) === 'adopted') {
       job.summary.covers_adopted += 1;
     }
 
@@ -261,8 +263,10 @@ async function run(job, settings) {
 
     // The folder's own cover first, before anything external is considered: a
     // library curated by hand shows its own art with no network call and no
-    // write, and a read-only one can show art at all.
-    if (await shared.adoptExistingCover({ dirAbs: al.dirAbs, relDir: `${al.artistFolder}/${al.albumFolder}`, table: 'albums', id: al.albumRow.id }) === 'adopted') {
+    // write, and a read-only one can show art at all. Asked only when the
+    // database holds no cover yet: re-adopting one already recorded would cost a
+    // stat and an UPDATE on every scan, forever.
+    if (!al.albumRow.has_cover_art && await shared.adoptExistingCover({ dirAbs: al.dirAbs, relDir: `${al.artistFolder}/${al.albumFolder}`, table: 'albums', id: al.albumRow.id }) === 'adopted') {
       job.summary.covers_adopted += 1;
     }
 
