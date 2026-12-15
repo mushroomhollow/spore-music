@@ -421,9 +421,7 @@ private fun LocalDashboardContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Shuffle Play")
+                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle all downloads")
             }
         }
 
@@ -602,6 +600,7 @@ private fun MusicContent(
             }
         } else if (currentAlbum == null) {
             item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     val allUris = currentArtist.albums.flatMap { a -> a.tracks.map { it.file.toURI().toString() } }
                     if (allUris.isNotEmpty()) {
@@ -612,8 +611,21 @@ private fun MusicContent(
                         val firstTrack = firstAlbum?.tracks?.firstOrNull()
                         if (firstAlbum != null && firstTrack != null) scope.launch { downloader.recordPlay(firstTrack, currentArtist.name, firstAlbum.name) }
                     }
-                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${currentArtist.albums.sumOf { it.tracks.size }} tracks)")
+                }
+                // Local files: the one shuffle the device does itself (see AGENTS.md).
+                OutlinedButton(onClick = {
+                    val all = currentArtist.albums.flatMap { a -> a.tracks.map { t -> a to t } }.shuffled()
+                    if (all.isNotEmpty()) {
+                        player.play(all.map { it.second.file.toURI().toString() }, 0, all.map { it.second.trackId }, "local")
+                        player.currentTrackTitle = all.first().second.title
+                        player.currentTrackArtist = currentArtist.name
+                        scope.launch { downloader.recordPlay(all.first().second, currentArtist.name, all.first().first.name) }
+                    }
+                }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this artist's downloads")
+                }
                 }
             }
             items(currentArtist.albums, key = { it.name }) { album ->
@@ -635,14 +647,27 @@ private fun MusicContent(
             }
         } else {
             item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     val uris = currentAlbum.tracks.map { it.file.toURI().toString() }
                     if (uris.isNotEmpty()) {
                         player.play(uris, 0, currentAlbum.tracks.map { it.trackId }, "local"); player.currentTrackTitle = currentAlbum.tracks.firstOrNull()?.title; player.currentTrackArtist = currentArtist?.name
                         currentAlbum.tracks.firstOrNull()?.let { scope.launch { downloader.recordPlay(it, currentArtist?.name ?: "", currentAlbum.name) } }
                     }
-                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${currentAlbum.tracks.size} tracks)")
+                }
+                OutlinedButton(onClick = {
+                    val shuffled = currentAlbum.tracks.shuffled()
+                    if (shuffled.isNotEmpty()) {
+                        player.play(shuffled.map { it.file.toURI().toString() }, 0, shuffled.map { it.trackId }, "local")
+                        player.currentTrackTitle = shuffled.first().title
+                        player.currentTrackArtist = currentArtist?.name
+                        scope.launch { downloader.recordPlay(shuffled.first(), currentArtist?.name ?: "", currentAlbum.name) }
+                    }
+                }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this album's downloads")
+                }
                 }
             }
             items(currentAlbum.tracks, key = { it.file.absolutePath }) { track ->
@@ -693,14 +718,27 @@ private fun PlaylistsContent(
             }
             LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val uris = playlist.tracks.map { it.file.toURI().toString() }
                         if (uris.isNotEmpty()) {
                             player.play(uris); player.currentTrackTitle = playlist.tracks.firstOrNull()?.title; player.currentTrackArtist = playlist.name
                             playlist.tracks.firstOrNull()?.let { scope.launch { downloader.recordPlay(it, playlist.name, "") } }
                         }
-                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(modifier = Modifier.width(8.dp)); Text("Play All (${playlist.tracks.size} tracks)")
+                    }
+                    OutlinedButton(onClick = {
+                        val shuffled = playlist.tracks.shuffled()
+                        if (shuffled.isNotEmpty()) {
+                            player.play(shuffled.map { it.file.toURI().toString() })
+                            player.currentTrackTitle = shuffled.first().title
+                            player.currentTrackArtist = playlist.name
+                            scope.launch { downloader.recordPlay(shuffled.first(), playlist.name, "") }
+                        }
+                    }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                        Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this playlist's downloads")
+                    }
                     }
                 }
                 items(playlist.tracks, key = { it.file.absolutePath }) { track ->

@@ -28,8 +28,9 @@ class MusicRepository(
         return api.getAlbum(id)
     }
 
-    suspend fun getAlbumTracks(albumId: String): List<Track> {
-        return api.getTracks(albumId = albumId).tracks
+    /** Album tracks in disc/track order, or shuffled by the server when asked. */
+    suspend fun getAlbumTracks(albumId: String, shuffle: Boolean = false, limit: Int = 999): List<Track> {
+        return api.getTracks(albumId = albumId, limit = limit, shuffle = shuffle).tracks
     }
 
     /**
@@ -69,8 +70,9 @@ class MusicRepository(
         return api.getPlaylists().playlists
     }
 
-    suspend fun getPlaylistDetail(id: String): PlaylistDetailResponse {
-        return api.getPlaylist(id)
+    /** Playlist detail; [shuffle] asks the server for a random track order. */
+    suspend fun getPlaylistDetail(id: String, shuffle: Boolean = false): PlaylistDetailResponse {
+        return api.getPlaylist(id, shuffle)
     }
 
     suspend fun createPlaylist(name: String): Playlist {

@@ -290,9 +290,7 @@ private fun ArtistAlbumsView(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Shuffle Play")
+                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this artist")
             }
         }
         item { Text("Albums", style = MaterialTheme.typography.headlineMedium) }
@@ -332,6 +330,7 @@ private fun AlbumTracksView(
     downloader: OfflineDownloader
 ) {
     val tracks = nav.tracks
+    val scope = rememberCoroutineScope()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -361,6 +360,26 @@ private fun AlbumTracksView(
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Play All")
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                // Server-ordered (shuffle = true): nothing here permutes.
+                                val shuffled = repository.getAlbumTracks(nav.albumId!!, shuffle = true, limit = 500)
+                                val playable = shuffled.mapNotNull { t ->
+                                    t.relativePath?.let { t to downloader.resolveUri(t, repository.streamUrl(t.id)) }
+                                }
+                                if (playable.isNotEmpty()) {
+                                    player.playWithMetadata(playable.map { it.second }, playable.map { it.first })
+                                }
+                            } catch (_: Exception) { }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this album")
                 }
                 DownloadAllButton(
                     items = tracks,

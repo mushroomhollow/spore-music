@@ -74,9 +74,7 @@ fun HomeDashboardView(
                 shape = RoundedCornerShape(12.dp),
                 enabled = !shuffling
             ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (shuffling) "Shuffling..." else "Shuffle Play")
+                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle the whole library")
             }
         }
 

@@ -198,8 +198,10 @@ class SporeMusicApi {
         return client.get("/api/playlists").body()
     }
 
-    suspend fun getPlaylist(id: String): PlaylistDetailResponse {
-        return client.get("/api/playlists/$id").body()
+    suspend fun getPlaylist(id: String, shuffle: Boolean = false): PlaylistDetailResponse {
+        return client.get("/api/playlists/$id") {
+            if (shuffle) parameter("shuffle", 1)
+        }.body()
     }
 
     suspend fun createPlaylist(name: String): Playlist {

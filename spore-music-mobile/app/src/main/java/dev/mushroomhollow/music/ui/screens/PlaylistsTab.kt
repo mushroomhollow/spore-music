@@ -153,6 +153,7 @@ private fun PlaylistTracksView(
     downloader: OfflineDownloader
 ) {
     val plName = playlist.name
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -176,6 +177,23 @@ private fun PlaylistTracksView(
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Play All")
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                // Server-ordered (shuffle = true): nothing here permutes.
+                                val detail = repository.getPlaylistDetail(playlist.id, shuffle = true)
+                                val shuffled = detail.tracks
+                                val urls = shuffled.map { downloader.resolveUri(it, repository.streamUrl(it.id)) }
+                                if (urls.isNotEmpty()) player.playWithMetadata(urls, shuffled)
+                            } catch (_: Exception) { }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = "Shuffle this playlist")
                 }
                 DownloadAllButton(
                     items = tracks,
