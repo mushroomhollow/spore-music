@@ -8,8 +8,7 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "db:migrate": "node db/migrate.js",
-    "db:baseline": "node db/migrate.js --baseline",
-    "db:backup": "node scripts/backup-db.js"
+    "db:baseline": "node db/migrate.js --baseline"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

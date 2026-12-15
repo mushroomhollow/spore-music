@@ -208,10 +208,23 @@ with the same `+ Add Link` control on every page:
 
 ## Backups
 
-Once a day, triggered by traffic, the server writes a `pg_dump` of its own
-database into the music root (`spore_music_<env>.sql.gz`, next to a
-`.last-backup` marker). `npm run db:backup` does the same on demand. Back up the
-three library folders too — the database only stores paths relative to them.
+The files are the irreplaceable part. The database is derived from them — a scan
+rebuilds the metadata from the folders — so back up the three library folders with
+whatever already backs up your storage.
+
+The app keeps no copy of its own database: a job that runs inside the request path
+and cannot succeed on a read-only library is worse than no job. If you want a dump
+as well (it carries playlists and play history), take it yourself, outside the app:
+
+```sh
+# bare install
+pg_dump -h 127.0.0.1 -U spore_music -Fc spore_music > spore-music-$(date +%F).dump
+
+# container stack
+docker compose exec -T db pg_dump -U admin -Fc spore_music > spore-music-$(date +%F).dump
+```
+
+More: [docs/INSTALL.md](docs/INSTALL.md) §10, [docs/DOCKER.md](docs/DOCKER.md) §8.
 
 ## Who can get in
 

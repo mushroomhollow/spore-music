@@ -95,10 +95,6 @@ const setupRoutes = require('./modules/setup/routes');
 const { announceSetup } = require('./modules/setup/service');
 app.use('/api/setup', setupRoutes);
 
-// ── DB Backup (triggered by request activity) ───────────────
-const backupScheduler = require('./modules/library/backupScheduler');
-app.use(backupScheduler.middleware);
-
 // ── Health Check ─────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', version: appVersion, env: config.env });
@@ -152,7 +148,6 @@ app.listen(config.port, async () => {
   } catch (err) {
     logger.error('[Setup] could not prepare first-run setup', { message: err.message });
   }
-  backupScheduler.kickoff();
 });
 
 module.exports = app;

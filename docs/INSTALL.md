@@ -284,13 +284,15 @@ curl -s localhost:4071/api/about     # confirm it answers
 
 ## 10. Backups
 
-Two things hold all the state:
+Two things hold state, and only one of them is irreplaceable:
 
-1. the PostgreSQL database (`pg_dump spore_music`), and
-2. the three library folders.
+1. **the three library folders** — the audio files, their tags and `cover.jpg`.
+   Back these up; nothing rebuilds them.
+2. **the PostgreSQL database** — artists, albums, tracks, covers, users, access
+   history, playlists, play history. A scan rebuilds the metadata from the files;
+   playlists and play history are the only parts it cannot.
 
-Back both up together — the database references files by their path relative to
-each library root.
+The app does not back itself up. Take the dump yourself, on a schedule you own:
 
 ```bash
 # metadata (as a user that can read the database)
@@ -299,10 +301,6 @@ pg_dump -h 127.0.0.1 -U spore_music -Fc spore_music > spore-music-$(date +%F).du
 # libraries
 rsync -a /srv/spore-music/library/ /backup/spore-music-library/
 ```
-
-The server also dumps itself once a day into the music root
-(`spore_music_<env>.sql.gz`), triggered by traffic; `npm run db:backup` in
-`server/` does it on demand.
 
 ## 11. Troubleshooting
 

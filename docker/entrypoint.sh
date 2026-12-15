@@ -29,8 +29,8 @@ export PG_HOST PG_PORT
 log() { echo "[entrypoint] $*"; }
 
 # ── 1. Ownership of everything the app writes ─────────────────────────
-# The server runs as PUID:PGID so files it creates (cover images, written tags,
-# the backup dump) belong to the host user who owns the library. Top-level
+# The server runs as PUID:PGID so files it creates (cover images, written tags)
+# belong to the host user who owns the library. Top-level
 # directories only — new files inherit from them.
 if [ "$(id -u)" = "0" ]; then
   mkdir -p "$DATA_DIR" "$LOG_DIR" 2>/dev/null || true
