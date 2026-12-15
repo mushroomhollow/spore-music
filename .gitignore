@@ -24,6 +24,9 @@ docker/.env
 *.aab
 *.keystore
 *.jks
+# The builder's mounted key directory (see docker/compose.yaml) — a key lives
+# here on the host, never in the tree.
+docker/keys/
 *.pem
 
 # Database dumps

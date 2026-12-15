@@ -120,17 +120,25 @@ services:
     working_dir: /repo
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      # An all-writable HOME so Gradle can keep its cache inside the container.
-      HOME: /tmp
-      # Signing values for one run, or unset and type the passphrase at the
-      # prompt. The key itself is a file in the checkout (gitignored).
-      STORE_FILE: ${STORE_FILE:-/repo/spore-music-mobile/android-keystore.jks}
+      # Gradle's cache lives in the mounted volume below, not in /tmp: with --rm
+      # every build would otherwise re-download Gradle, AGP, Kotlin and the whole
+      # dependency graph before it compiled a single line.
+      HOME: /home/builder
+      # The signing key lives OUTSIDE the checkout. KEYS_DIR in docker/.env points
+      # at a directory on the host (mode 700, owned by PUID) which is mounted at
+      # /keys — nothing that can sign this app belongs in a git working tree.
+      STORE_FILE: ${STORE_FILE:-/keys/spore-music.p12}
       STORE_PASSWORD: ${STORE_PASSWORD:-}
       KEY_ALIAS: ${KEY_ALIAS:-spore-music}
       KEY_PASSWORD: ${KEY_PASSWORD:-}
     volumes:
       - ..:/repo
+      # Read-write on purpose: --init-keystore creates the key here the first time.
+      - ${KEYS_DIR:-./keys}:/keys
+      - gradle-cache:/home/builder
 
 volumes:
   pgdata:
   appdata:
+  # Gradle's downloads across builds. Safe to delete; the next build refetches.
+  gradle-cache:

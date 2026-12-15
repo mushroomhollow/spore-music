@@ -9,6 +9,13 @@
 *.aab
 *.keystore
 *.jks
+*.p12
+*.pfx
+# The builder's default key directory lives inside the build context, and
+# Docker sends the whole context to the daemon before any COPY runs.
+keys/
+docker/keys/
+
 *.pem
 
 # Never bake a deployment's settings or a mounted library into an image

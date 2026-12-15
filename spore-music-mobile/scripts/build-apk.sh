@@ -255,6 +255,26 @@ find_build_tools() {
 }
 
 APKSIGNER=""
+read_version_code() { # read_version_code <apk> — the versionCode inside an APK
+  local apk="$1" tool out
+  for tool in "${BUILD_TOOLS:-/nonexistent}/aapt2" "${BUILD_TOOLS:-/nonexistent}/aapt" aapt2 aapt; do
+    [ -x "$tool" ] || continue
+    out="$("$tool" dump badging "$apk" 2>/dev/null | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p" | head -n1)"
+    if [ -n "$out" ]; then printf '%s' "$out"; return 0; fi
+  done
+  return 1
+}
+
+highest_version_code_in() { # highest_version_code_in <dir> — the newest build already published
+  local dir="$1" apk code max=""
+  for apk in "$dir"/spore-music-v*.apk; do
+    [ -f "$apk" ] || continue
+    code="$(read_version_code "$apk" || true)"
+    if [ -n "$code" ] && { [ -z "$max" ] || [ "$code" -gt "$max" ]; }; then max="$code"; fi
+  done
+  printf '%s' "$max"
+}
+
 find_apksigner() {
   if [ -n "$BUILD_TOOLS" ] && [ -x "$BUILD_TOOLS/apksigner" ]; then
     APKSIGNER="$BUILD_TOOLS/apksigner"
@@ -480,6 +500,21 @@ run_build() {
   A file that keeps its name across builds is exactly what makes a cache serve a
   stale download. Either bump VERSION, or pass --force if you genuinely want to
   replace it." 1
+  fi
+
+  # Android refuses an update whose versionCode is not greater than the one already
+  # installed, and the one already installed is whichever build this deployment last
+  # handed out. Comparing against the newest APK in the output directory catches the
+  # case the "already exists" guard above cannot: a *rebuild* under a new version
+  # number whose versionCode was not bumped with it.
+  local existing_code
+  existing_code="$(highest_version_code_in "$OUT_DIR")"
+  if [ -n "$existing_code" ] && [ "$VERSION_CODE" -le "$existing_code" ] && [ "$FORCE" != 1 ]; then
+    die "versionCode $VERSION_CODE is not greater than $existing_code, already in $OUT_DIR.
+
+  Android will refuse to install this over the build phones already have — it
+  reports only 'App not installed'. Bump versionCode in app/build.gradle.kts along
+  with VERSION, then build again. (--force skips this check.)" 1
   fi
 
   local gradle_args=()

@@ -129,6 +129,70 @@ repository's `VERSION`. That is not cosmetic: a filename that changes with the
 version makes every release a new URL, so a cache cannot serve the previous build
 after an upgrade.
 
+### 3.2 On the server host: keep the key out of the checkout
+
+The shape a real deployment takes — app in a container, host managed elsewhere — puts
+the signing key somewhere the repository is not, and that is the shape to prefer:
+
+```
+/opt/spore-music           the checkout (owned by PUID)
+/opt/spore-music-keys/     the key, mode 700, owned by PUID
+docker/.env                KEYS_DIR, STORE_FILE, KEY_ALIAS, STORE_PASSWORD
+```
+
+**1. Point the builder at that directory** — `docker/.env` next to `compose.yaml`:
+
+```sh
+KEYS_DIR=/opt/spore-music-keys
+STORE_FILE=/keys/spore-music.p12      # the path *inside* the container
+KEY_ALIAS=spore-music
+# STORE_PASSWORD=…                    # omit it and the build prompts instead
+PUID=1000
+PGID=1000
+```
+
+`/keys` is mounted from `KEYS_DIR`; `STORE_FILE` is where the container sees it. Those
+two are the only places the key appears.
+
+**2. Create the key once.** It is written into the mounted directory — outside the
+checkout — because `STORE_FILE` points there:
+
+```sh
+cd /opt/spore-music/docker
+docker compose --profile build run --rm builder --init-keystore
+```
+
+**3. Build.** The signed APK lands in the checkout at `client/public/apk/`, which the web
+container already serves at `/apk/`. No restart, no web image rebuild:
+
+```sh
+docker compose --profile build run --rm builder build
+```
+
+**4. Hand it out.** Settings → Mobile App offers the file to signed-in users once it is
+there; the panel asks the server for it before showing a link, so it never points at a
+build that does not exist.
+
+**Why not simply keep the key in the checkout** — it is gitignored, so it would not be
+committed, but the tree is exactly what gets rsynced between directories during a
+deploy and copied around by tooling. A directory of its own with mode 700 removes the
+question. The mounts are read-write because step 2 writes there; leaving them read-only
+afterwards is fine and nothing else needs to write.
+
+**Keep that directory in your backups.** An Android app can only be updated by the key
+that signed it: lose the key and every phone has to uninstall and reinstall. `--check`
+prints the certificate's SHA-256, and so does every build, so two hosts can be compared
+without moving the key anywhere:
+
+```sh
+docker compose --profile build run --rm builder --check
+```
+
+**First build takes a while, later ones much less.** The builder keeps Gradle's cache in
+a named volume (`gradle-cache`), so the several hundred megabytes of Gradle, AGP and the
+dependency graph are downloaded once per host rather than once per build. Named volumes
+are safe to delete (`docker volume rm <project>_gradle-cache`); the next build refetches.
+
 ## 4. Install it
 
 ```bash
